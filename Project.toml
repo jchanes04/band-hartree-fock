@@ -1,0 +1,23 @@
+name = "BandHartreeFock"
+uuid = "31900501-d0e0-4ffc-b739-c513ec398507"
+authors = ["jchanes04 <coolwolfs8@gmail.com> and contributors"]
+version = "1.0.0-DEV"
+
+[deps]
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+ProgressBars = "49802e3a-d2f1-5c88-81d8-b72133a6f568"
+
+[compat]
+LinearAlgebra = "1.11.0"
+Plots = "1.40.11"
+Printf = "1.11.0"
+ProgressBars = "1.5.1"
+julia = "1.10"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]
