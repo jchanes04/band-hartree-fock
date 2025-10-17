@@ -423,13 +423,13 @@ function random_hermitian_density_matrix(N::Int, nF::Int; seed::Union{Int, Nothi
     return Hermitian(Δ)
 end
 
-function get_spectrum_at_k(H, kx_val, ky_val, kz_val, params)
+function get_spectrum_at_k(H, ikx_val, iky_val, ikz_val, params)
     @unpack ikx, iky, ikz, iorb, iSL = params
 
     H_at_k = H *
-        onehot(ikx=>kx_val) *
-        onehot(iky=>ky_val) *
-        onehot(ikz=>kz_val)
+        onehot(ikx=>ikx_val) *
+        onehot(iky=>iky_val) *
+        onehot(ikz=>ikz_val)
 	D, P = eigen(H_at_k, (iorb, iSL), (iorb', iSL'))
     # D and P are indexed by a "compound index" λ formed by the right indices
 	iλ = commonind(D, P)
