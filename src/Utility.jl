@@ -434,7 +434,7 @@ function get_spectrum_at_k(H, ikx_val, iky_val, ikz_val, params)
 	D, P = eigen(H_at_k, (iorb, iSL), (iorb', iSL'))
     # D and P are indexed by a "compound index" λ formed by the right indices
 	iλ = commonind(D, P)
-    energies = [real(D[iλ => n, iλ' => n]) for n in 1:dim(iλ)]
+    energies = [real(D[iλ => n, iλ' => n]) for n in eachval(iλ)]
 
     return energies
 end
@@ -454,7 +454,7 @@ function get_eigen_tensors(H::ITensor, params)
     energies = ITensor(ComplexF64, ikx, iky, ikz, iband)
     eigenwavefunctions = ITensor(ComplexF64, ikx, iky, ikz, iorb, iSL, iband)
 
-    for ikx_val in 1:dim(ikx), iky_val in 1:dim(iky), ikz_val in 1:dim(ikz)
+    for ikx_val in eachval(ikx), iky_val in eachval(iky), ikz_val in eachval(ikz)
         # Select H(k)
         H_at_k = H * onehot(ikx=>ikx_val) * onehot(iky=>iky_val) * onehot(ikz=>ikz_val)
 

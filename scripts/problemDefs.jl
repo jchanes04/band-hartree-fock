@@ -123,7 +123,7 @@ function ulist_tens(iSL_val, params::HamiltonianParams)
     result = ITensor(ComplexF64, iorb, iorb')
 
     # Assuming iorb takes 4 values
-    for i in 1:dim(iorb)
+    for i in eachval(iorb)
         result[iorb=>i, iorb'=>i] = ulist[2*iSL_val-1] + ulist[2*iSL_val]
         result[iorb=>i, iorb'=>mod1(i, dim(iorb))] = ulist[2*iSL_val-1] - ulist[2*iSL_val]
     end
@@ -149,7 +149,7 @@ function constructHamiltonian(params::HamiltonianParams)
                 hop_term1 = cos(c0 * kz) * (T0_dag + T0_val)
                 hop_term2 = im * sin(c0 * kz) * (T0_dag - T0_val)
 
-                for iSL_val in 1:dim(iSL)
+                for iSL_val in eachval(iSL)
                     ulist_val = ulist_tens(iSL_val, params)
 
                     block_val = hN_val - (-1)^iSL_val * γaf * Hmag_tens(kx, ky, params) + 0.5 * ulist_val

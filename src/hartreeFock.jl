@@ -29,10 +29,10 @@ function construct_density_matrix_tensor(wavefunctions::ITensor, mixings::ITenso
             onehot(ikx => ikx_val) *
             onehot(iky => iky_val) *
             onehot(ikz => ikz_val)
-        for iband_val in 1:dim(iband),
-        ikx_val in 1:dim(ikx),
-        iky_val in 1:dim(iky),
-        ikz_val in 1:dim(ikz)
+        for iband_val in eachval(iband),
+        ikx_val in eachval(ikx),
+        iky_val in eachval(iky),
+        ikz_val in eachval(ikz)
     )
 
     return density_mat

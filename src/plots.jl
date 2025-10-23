@@ -23,15 +23,15 @@ function plot_bands_along_kaxis(
     @unpack ikx, iky, ikx, kx_grid, ky_grid, kz_grid = params
 
     if iaxis == ikx
-        k_slice = [(i, fixed_indices[iky], fixed_indices[ikz]) for i in 1:dim(ikx)]
+        k_slice = [(i, fixed_indices[iky], fixed_indices[ikz]) for i in eachval(ikx)]
         fixed_kvals = (("ky", ky_grid[fixed_indices[iky]]), ("kz", kz_grid[fixed_indices[ikz]]))
         horiz_label = "kx"
     elseif iaxis == iky
-        k_slice = [(fixed_indices[ikx], i, fixed_indices[ikz]) for i in 1:dim(iky)]
+        k_slice = [(fixed_indices[ikx], i, fixed_indices[ikz]) for i in eachval(iky)]
         fixed_kvals = (("kx", kx_grid[fixed_indices[ikx]]), ("kz", kz_grid[fixed_indices[ikz]]))
         horiz_label = "ky"
     else
-        k_slice = [(fixed_indices[ikx], fixed_indices[iky], i) for i in 1:dim(ikz)]
+        k_slice = [(fixed_indices[ikx], fixed_indices[iky], i) for i in eachval(ikz)]
         fixed_kvals = (("kx", kx_grid[fixed_indices[ikx]]), ("ky", ky_grid[fixed_indices[iky]]))
         horiz_label = "kz"
     end
@@ -120,18 +120,18 @@ function get_plane_scatterpoints(fixed_index::Pair{Index{Int64}, Int64}, params:
     fixed_axis, fixed_index_val = fixed_index
     
     if fixed_axis == ikx
-        k_grid_points = [(ky_grid[i], kz_grid[j]) for i in 1:dim(iky), j in 1:dim(ikz)]
-        k_values = [(fixed_index_val, i, j) for i in 1:dim(iky), j in 1:dim(ikz)]
+        k_grid_points = [(ky_grid[i], kz_grid[j]) for i in eachval(iky), j in eachval(ikz)]
+        k_values = [(fixed_index_val, i, j) for i in eachval(iky), j in eachval(ikz)]
         fixed_kval = ("kx", kx_grid[fixed_index_val])
         axis_titles = ("ky", "kz")
     elseif fixed_axis == iky
-        k_grid_points = [(kx_grid[i], kz_grid[j]) for i in 1:dim(ikx), j in 1:dim(ikz)]
-        k_values = [(i, fixed_index_val, j) for i in 1:dim(ikx), j in 1:dim(ikz)]
+        k_grid_points = [(kx_grid[i], kz_grid[j]) for i in eachval(ikx), j in eachval(ikz)]
+        k_values = [(i, fixed_index_val, j) for i in eachval(ikx), j in eachval(ikz)]
         fixed_kval = ("ky", ky_grid[fixed_index_val])
         axis_titles = ("kx", "kz")
     else
-        k_grid_points = [(kx_grid[i], ky_grid[j]) for i in 1:dim(ikx), j in 1:dim(iky)]
-        k_values = [(i, j, fixed_index_val) for i in 1:dim(ikx), j in 1:dim(iky)]
+        k_grid_points = [(kx_grid[i], ky_grid[j]) for i in eachval(ikx), j in eachval(iky)]
+        k_values = [(i, j, fixed_index_val) for i in eachval(ikx), j in eachval(iky)]
         fixed_kval = ("kz", kz_grid[fixed_index_val])
         axis_titles = ("kx", "ky")
     end
