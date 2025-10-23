@@ -58,9 +58,12 @@ H = constructHamiltonian(params)
 
 println("Constructed H!")
 
+# H_test = H * onehot(ikx => 13) * onehot(iky => 1) * onehot(ikz => 1) * onehot()
+# @show H_test
+
 # k_slice = [(2, i, 1) for i in 1:N_ky]
-# plot_bands_along_kaxis(H, iky, Dict(ikx=>2, ikz=>1), params)
+# plot_bands_along_kaxis(H, ikx, Dict(iky=>Int64((N_ky + 1) // 2), ikz=>1), params)
 
-# plot_filled_states_plane(H, ikz=>1, 0.5 + 1/(N_orb*N_SL), dim(iorb) * dim(iSL), params, band_num=Int64(N_orb*N_SL//2+3))
+plot_filled_states_plane(H, ikz=>1, 0.5 + 1/(N_orb*N_SL), dim(iorb) * dim(iSL), params, band_num=Int64(N_orb*N_SL//2+3))
 
-plot_μ_occupied_states_plane(H, ikz=>1, -50, params, band_num=Int64(N_orb*N_SL//2))
+# plot_μ_occupied_states_plane(H, ikz=>1, -50, params, band_num=Int64(N_orb*N_SL//2))
