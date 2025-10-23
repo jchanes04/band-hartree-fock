@@ -1,4 +1,4 @@
-using LinearAlgebra, SpecialFunctions, ProgressMeter, JLD2, ITensors, SparseArrays, Parameters
+using LinearAlgebra, ITensors, Parameters
 include("../src/Utility.jl")
 
 @with_kw struct HamiltonianParams
@@ -185,4 +185,18 @@ function constructHamiltonian(params::HamiltonianParams)
     end
 
     return result
+end
+
+function V(q) #energy.area
+    ke = 1440 # meV*nm
+    epsilon_r = 20.0
+    a0 = 0.432 #nm
+    d = 40.0/a0 #40nm in a0 units 
+    V0 = ke/(a0*epsilon_r) #this is now in meV*a0
+    x0 = 5.0e-3;
+    if q < 1.0e-10
+        return d*V0/(1+x0*d*V0)
+    else
+        return (V0*tanh(d*q)/q)/(1+x0*(V0*tanh(d*q)/q))
+    end
 end

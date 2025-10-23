@@ -11,6 +11,7 @@ using ITensors
 using LinearAlgebra
 using Parameters
 using Roots
+using Base.Iterators
 
 function safe_div(num::Real, den::Real; ϵ::Real=1e-12)
     abs(den) < ϵ ? num/ϵ : num/den
@@ -438,17 +439,62 @@ function get_spectrum_at_k(H, ikx_val, iky_val, ikz_val, params)
     return energies
 end
 
+function get_eigen_tensors(H::ITensor, params)
+    @unpack ikx, iky, ikz, iorb, iSL = params
+
+    # Diagonalize first k-point to determine dimensions
+    H_first_k = H * onehot(ikx=>1) * onehot(iky=>1) * onehot(ikz=>1)
+    D1, P1 = eigen(H_first_k, (iorb, iSL), (iorb', iSL'))
+    iband1 = commonind(D1, P1)
+    Nband = dim(iband1)
+
+    iband = Index(Nband, "band")
+
+    # Preallocate results
+    energies = ITensor(ComplexF64, ikx, iky, ikz, iband)
+    eigenwavefunctions = ITensor(ComplexF64, ikx, iky, ikz, iorb, iSL, iband)
+
+    for ikx_val in 1:dim(ikx), iky_val in 1:dim(iky), ikz_val in 1:dim(ikz)
+        # Select H(k)
+        H_at_k = H * onehot(ikx=>ikx_val) * onehot(iky=>iky_val) * onehot(ikz=>ikz_val)
+
+        # Diagonalize at this k
+        D, P = eigen(H_at_k, (iorb, iSL), (iorb', iSL'))
+        iband_at_k = commonind(D, P)
+
+        # Replace the local iband_at_k with the global iband
+        P_global = replaceinds(P, iband_at_k => iband)
+
+        # Insert this k's data into the big tensors
+        one_index_D = ITensor(store(D).data, iband)
+        energies += one_index_D * onehot(ikx=>ikx_val) * onehot(iky=>iky_val) * onehot(ikz=>ikz_val)
+        eigenwavefunctions += swapinds(P_global, (iorb', iSL'), (iorb, iSL)) *
+            onehot(ikx=>ikx_val) *
+            onehot(iky=>iky_val) *
+            onehot(ikz=>ikz_val)
+    end
+
+    return real(energies), eigenwavefunctions
+end
+
 function n_F(E, μ, T)
     return 1.0 / (exp((E - μ)/T) + 1.0)
 end
 
-function expected_filling(spectrum_grid::Array{Vector{Float64}}, μ::Float64; T::Float64=0.1)
-    return sum(sum(n_F(E, μ, T) for E in E_vals) for E_vals in spectrum_grid)
+function expected_filling(energy_tens::ITensor, μ::Real; T::Real=0.1)
+    return sum(map(x -> n_F(x, μ, T), energy_tens))
 end
 
-function find_μ(spectrum_grid::Array{Vector{Float64}}, num_filled_states::Real; T::Float64=0.1)
-    min_μ = minimum(minimum(E_vals) for E_vals in spectrum_grid)
-    max_μ = maximum(maximum(E_vals) for E_vals in spectrum_grid)
+function find_μ(energy_tens::ITensor, num_filled_states::Real; T::Real=0.1)
+    min_μ = minimum(energy_tens)
+    max_μ = maximum(energy_tens)
 
-    return find_zero(μ -> expected_filling(spectrum_grid, μ, T=T) - num_filled_states, (min_μ, max_μ))
+    return find_zero(μ -> expected_filling(energy_tens, μ, T=T) - num_filled_states, (min_μ, max_μ))
+end
+
+function onehots(indices::NTuple{N, Index}, values::NTuple{N, Int64}) where N
+    return reduce(
+        *,
+        onehot(idx => idx_val) for (idx, idx_val) in zip(indices, values)
+    )
 end
