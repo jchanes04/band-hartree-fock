@@ -1,12 +1,11 @@
 using LinearAlgebra, SpecialFunctions, ProgressMeter, JLD2, ITensors, SparseArrays, Parameters
-using Base: @views
 include("../src/BandHartreeFock.jl")
 include("problemDefs.jl")
 
 println("Done compiling!")
 
 # Create grids in momentum space
-N_kx, N_ky, N_kz = 21, 21, 1
+N_kx, N_ky, N_kz = 15, 15, 1
 kx_rad, ky_rad, kz_rad = 0.2, 0.2, π/100
 kx_grid = range(-kx_rad, kx_rad, length=N_kx)
 ky_grid = range(-ky_rad, ky_rad, length=N_ky)
@@ -59,7 +58,7 @@ H0 = constructHamiltonian(params)
 println("Hamiltonian constructed!")
 
 noninteracting_plot = plot_bands_along_kaxis(H0, ikx, Dict(iky=>Int64((N_ky + 1) // 2), ikz=>1), params)
-display(noninteracting_plot)
+# display(noninteracting_plot)
 
 energies, wv = get_eigen_tensors(H0, params)
 
@@ -81,21 +80,14 @@ F_final = central_potential_fock_tensor(V, ρ_final, params)
 
 println("constructed final F tensor")
 
-# E_final, wv_final = get_eigen_tensors(H0 - F_final, params)
-final_plot1 = plot_bands_along_kaxis(H0 - F_final, iky, Dict(ikx=>Int64((N_kx + 1) // 2), ikz=>1), params)
-display(final_plot1)
+ones_SL = ITensor(ComplexF64, iSL, iSL')
+fill!(ones_SL, 1.0 / dim(iSL)^2)
 
-final_plot2 = plot_bands_along_kaxis(H0 - F_final, ikx, Dict(iky=>Int64((N_ky + 1) // 2), ikz=>1), params)
-display(final_plot2)
+mag_mom_tensor = construct_mag_mom_tensor(params)
+AFM_mom_tensor = construct_AFM_mom_tensor(params)
 
-final_plot3 = plot_filled_states_plane(H0 - F_final, ikz=>1, 0.5 + 1/(N_orb*N_SL), dim(iorb) * dim(iSL), params, band_num=Int64(N_orb*N_SL//2+2))
-display(final_plot3)
+magnetization = avg_magnetization_OP(ρ_final, mag_mom_tensor, params)
+@show magnetization
 
-final_plot4 = plot_filled_states_plane(H0 - F_final, ikz=>1, 0.5 + 1/(N_orb*N_SL), dim(iorb) * dim(iSL), params, band_num=Int64(N_orb*N_SL//2+1))
-display(final_plot4)
-
-final_plot5 = plot_filled_states_plane(H0 - F_final, ikz=>1, 0.5 + 1/(N_orb*N_SL), dim(iorb) * dim(iSL), params, band_num=Int64(N_orb*N_SL//2))
-display(final_plot5)
-
-final_plot6 = plot_filled_states_plane(H0 - F_final, ikz=>1, 0.5 + 1/(N_orb*N_SL), dim(iorb) * dim(iSL), params, band_num=Int64(N_orb*N_SL//2-1))
-display(final_plot6)
+AFM_mom = avg_AFM_mom_OP(ρ_final, AFM_mom_tensor, params)
+@show AFM_mom

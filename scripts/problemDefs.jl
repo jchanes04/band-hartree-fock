@@ -200,3 +200,38 @@ function V(q) #energy.area
         return (V0*tanh(d*q)/q)/(1+x0*(V0*tanh(d*q)/q))
     end
 end
+
+function layer_mag_mom_tensor(params::HamiltonianParams)
+    @unpack iorb, = params
+
+    orbital_block = ITensor(ComplexF64, iorb, iorb')
+    orbital_block[iorb => 1, iorb' => 1] = 1
+    orbital_block[iorb => 2, iorb' => 2] = -1
+    orbital_block[iorb => 3, iorb' => 3] = 1
+    orbital_block[iorb => 4, iorb' => 4] = -1
+
+    return orbital_block
+end
+
+function construct_mag_mom_tensor(params::HamiltonianParams)
+    @unpack iSL, = params
+
+    orbital_block = layer_mag_mom_tensor(params)
+
+    alternating_SL = ITensor(ComplexF64, iSL, iSL')
+    vals = [(-1)^(iSL_val-1) for iSL_val in eachval(iSL)]
+
+    # Fill only diagonal entries
+    for iSL_val in eachval(iSL)
+        alternating_SL[iSL=>iSL_val, iSL'=>iSL_val] = vals[iSL_val]
+    end
+
+    return orbital_block * alternating_SL
+end
+
+function construct_AFM_mom_tensor(params::HamiltonianParams)
+    @unpack iSL, = params
+
+    orbital_block = layer_mag_mom_tensor(params)
+    return orbital_block * delta(iSL, iSL')
+end
