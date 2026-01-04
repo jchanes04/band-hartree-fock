@@ -26,13 +26,42 @@ function iterate_ρ_tens(
     return ρ_tens
 end
 
+"""
+Settings for an instance of a solver using the naive self-consistent Fock method
+
+This struct has been defined to use keyword arguments in the constructor.
+
+# Fields
+- `ρ0::ITensor`: (Optional) Initial density matrix to start iteration.
+    If omitted, then the noninteracting ground state is used.
+- `filling_frac::Real`: The fraction of total electron states that are occupied.
+    Exactly one of `filling_frac`, `μ` should be specified.
+- `μ::Real`: The chemical potential that the system is held at.
+    Exactly one of `filling_frac`, `μ` should be specified.
+- `termwise_tol::Real`: (Optional) If the error in Frobenius norm between iterations
+    per ``k``-space point drops below this value, then computation exits early.
+    Defaults to `1e-9`.
+- `max_iter::Int64`: (Optional) Maximum number of iterations to run before returning.
+    Defaults to `60``.
+- `mix_frac::Real`: (Optional) The linear mixing coefficient used to mix together the
+    old `ρ_old` and the diagonalized `ρ_HF` to obtain `ρ_new` at each iteration. A value
+    of `0.0` is the same as `ρ_new = ρ_old` and a value of `1.0` is the same as `ρ_new = ρ_HF`.
+    Defaults to `0.1`.
+
+# `ρ0` Indices
+- `ikx`, `iky`, `ikz`: Crystal momentum
+- `iorbs...`: Problem-specified orbital indices
+
+`ρ0` has indices `(ikx, iky, ikz, iorbs..., iorbs...')`
+The two sets of orbital indices form the rows and columns of the density matrix at each ``k`` point.
+"""
 @with_kw struct NaiveSCF <: HFMethod
     ρ0::Union{ITensor, Nothing} = nothing
     filling_frac::Union{Real, Nothing} = nothing
     μ::Union{Real, Nothing} = nothing
     termwise_tol::Real = 1e-9
     max_iter::Int64 = 60
-    mix_frac::Real = 1.0
+    mix_frac::Real = 0.1
 end
 
 function naive_SCF(
