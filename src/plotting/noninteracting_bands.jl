@@ -1,12 +1,12 @@
-using Plots, ITensors
-include("Utility.jl")
-include("../scripts/problemDefs.jl")
+using Plots, ITensors, Parameters
+using ..BandHartreeFock: memoize_field!
+using .Utils: get_noninteracting_bands, get_noninteracting_spectrum_at_k, find_μ, n_F
 
 function plot_bands_along_slice(
-    H::ITensor, k_slice::Vector{Tuple{Int64, Int64, Int64}}, params::HamiltonianParams;
+    problem::HFProblem, k_slice::Vector{Tuple{Int64, Int64, Int64}};
     bands_plot_kwargs::NamedTuple=NamedTuple()
 )
-    energy_list = [get_spectrum_at_k(H, ikx_val, iky_val, ikz_val, params) for (ikx_val, iky_val, ikz_val) in k_slice]
+    energy_list = [get_noninteracting_spectrum_at_k(problem, ikx_val, iky_val, ikz_val) for (ikx_val, iky_val, ikz_val) in k_slice]
     bands = transpose(reduce(hcat, energy_list))
     bandplot = plot(
         bands;
@@ -17,10 +17,10 @@ function plot_bands_along_slice(
 end
 
 function plot_bands_along_kaxis(
-    H::ITensor, iaxis::Index{Int64}, fixed_indices::Dict{Index{Int64}, Int64}, params::HamiltonianParams;
+    problem::HFProblem, iaxis::Index{Int64}, fixed_indices::Dict{Index{Int64}, Int64};
     bands_plot_kwargs::NamedTuple=NamedTuple()
 )
-    @unpack ikx, iky, ikx, kx_grid, ky_grid, kz_grid = params
+    @unpack ikx, iky, ikz, kx_grid, ky_grid, kz_grid = problem.settings
 
     if iaxis == ikx
         k_slice = [(i, fixed_indices[iky], fixed_indices[ikz]) for i in eachval(ikx)]
@@ -36,7 +36,7 @@ function plot_bands_along_kaxis(
         horiz_label = "kz"
     end
 
-    bandplot = plot_bands_along_slice(H, k_slice, params; bands_plot_kwargs=bands_plot_kwargs)
+    bandplot = plot_bands_along_slice(problem, k_slice; bands_plot_kwargs=bands_plot_kwargs)
 
     if !haskey(bands_plot_kwargs, :title)
         title!(bandplot, "Bands along $(fixed_kvals[1][1])=$(fixed_kvals[1][2]), $(fixed_kvals[2][1])=$(fixed_kvals[2][2])")
@@ -48,16 +48,18 @@ function plot_bands_along_kaxis(
 end
 
 function plot_filled_states_plane(
-    H::ITensor, fixed_index::Pair{Index{Int64}, Int64}, filling_frac::Float64, states_per_k::Int64, params::HamiltonianParams;
+    problem::HFProblem,  fixed_index::Pair{Index{Int64}, Int64}, filling_frac::Float64;
     band_num::Int64 = 1, occ_plot_kwargs::NamedTuple=NamedTuple()
 )
-    @unpack ikx, iky, ikz, kx_grid, ky_grid, kz_grid = params
+    @unpack ikx, iky, ikz, iorbs, kx_grid, ky_grid, kz_grid = problem.settings
 
+    states_per_k = prod(dim, values(iorbs))
     T = 1
     
-    k_grid_points, k_values, fixed_kval, axis_titles = get_plane_scatterpoints(fixed_index, params)
+    k_grid_points, k_values, fixed_kval, axis_titles = get_plane_scatterpoints(fixed_index, problem.settings)
     
-    energies, _ = get_eigen_tensors(H, params)
+    energies, _ = get_noninteracting_bands(problem)
+
     num_filled_states = filling_frac * dim(ikx) * dim(iky) * dim(ikz) * states_per_k
     μ = find_μ(energies, num_filled_states, T=0.1)
     iband = uniqueind(energies, (ikx, iky, ikz))
@@ -83,16 +85,17 @@ function plot_filled_states_plane(
 end
 
 function plot_μ_occupied_states_plane(
-    H::ITensor, fixed_index::Pair{Index{Int64}, Int64}, μ::Real, params::HamiltonianParams;
+    problem::HFProblem, fixed_index::Pair{Index{Int64}, Int64}, μ::Real;
     band_num::Int64 = 1, occ_plot_kwargs::NamedTuple=NamedTuple()
 )
-    @unpack ikx, iky, ikz, kx_grid, ky_grid, kz_grid = params
+    @unpack ikx, iky, ikz, kx_grid, ky_grid, kz_grid = problem.settings
 
     T = 1
     
-    k_grid_points, k_values, fixed_kval, axis_titles = get_plane_scatterpoints(fixed_index, params)
+    k_grid_points, k_values, fixed_kval, axis_titles = get_plane_scatterpoints(fixed_index, problem.settings)
     
-    energies, _ = get_eigen_tensors(H, params)
+    energies, _ = get_noninteracting_bands(problem)
+    
     iband = uniqueind(energies, (ikx, iky, ikz))
     occupancy_tens = map(x -> n_F(x, μ, T), energies * onehot(iband => band_num))
     occupancies = [occupancy_tens[
@@ -113,33 +116,4 @@ function plot_μ_occupied_states_plane(
     )
 
     return occ_plot
-end
-
-function get_plane_scatterpoints(fixed_index::Pair{Index{Int64}, Int64}, params::HamiltonianParams)
-    @unpack ikx, iky, ikz, kx_grid, ky_grid, kz_grid = params
-    fixed_axis, fixed_index_val = fixed_index
-    
-    if fixed_axis == ikx
-        k_grid_points = [(ky_grid[i], kz_grid[j]) for i in eachval(iky), j in eachval(ikz)]
-        k_values = [(fixed_index_val, i, j) for i in eachval(iky), j in eachval(ikz)]
-        fixed_kval = ("kx", kx_grid[fixed_index_val])
-        axis_titles = ("ky", "kz")
-    elseif fixed_axis == iky
-        k_grid_points = [(kx_grid[i], kz_grid[j]) for i in eachval(ikx), j in eachval(ikz)]
-        k_values = [(i, fixed_index_val, j) for i in eachval(ikx), j in eachval(ikz)]
-        fixed_kval = ("ky", ky_grid[fixed_index_val])
-        axis_titles = ("kx", "kz")
-    else
-        k_grid_points = [(kx_grid[i], ky_grid[j]) for i in eachval(ikx), j in eachval(iky)]
-        k_values = [(i, j, fixed_index_val) for i in eachval(ikx), j in eachval(iky)]
-        fixed_kval = ("kz", kz_grid[fixed_index_val])
-        axis_titles = ("kx", "ky")
-    end
-
-    return (
-        k_grid_points=k_grid_points,
-        k_values=k_values,
-        fixed_kval=fixed_kval,
-        axis_titles=axis_titles
-    )
 end

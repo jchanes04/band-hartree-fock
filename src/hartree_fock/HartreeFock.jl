@@ -1,0 +1,14 @@
+module HartreeFock
+
+using ..BandHartreeFock: ProblemSettings, HFProblem
+import ..Utils
+
+include("interface.jl")
+
+include("method.jl")
+include("scf.jl")
+include("wrapper.jl")
+
+export naive_SCF, get_interacting_state, get_interacting_bands, NaiveSCF, HFMethod, SolverSettings
+
+end # module

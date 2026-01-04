@@ -1,0 +1,28 @@
+using Parameters, LinearAlgebra, ITensors, Roots
+using ..BandHartreeFock: memoize_dict!, memoize_field!, HFProblem
+
+function n_F(E, μ, T)
+    return 1.0 / (exp((E - μ)/T) + 1.0)
+end
+
+function expected_filling(energy_tens::ITensor, μ::Real; T::Real=0.1)
+    return sum(map(x -> n_F(x, μ, T), energy_tens))
+end
+
+function find_μ(energy_tens::ITensor, num_filled_states::Real; T::Real=0.1)
+    min_μ = minimum(energy_tens)
+    max_μ = maximum(energy_tens)
+
+    return find_zero(μ -> expected_filling(energy_tens, μ, T=T) - num_filled_states, (min_μ, max_μ))
+end
+
+function onehots(indices::NTuple{N, Index}, values::NTuple{N, Int64}) where N
+    return reduce(
+        *,
+        onehot(idx => idx_val) for (idx, idx_val) in zip(indices, values)
+    )
+end
+
+function wrap_index(idx::Index, val::Int64)
+    return mod1(val, dim(idx))
+end

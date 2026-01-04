@@ -1,3 +1,14 @@
 # BandHartreeFock
 
-[![Build Status](https://github.com/jchanes04/BandHartreeFock.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/jchanes04/BandHartreeFock.jl/actions/workflows/CI.yml?query=branch%3Amain)
+## TODO
+- [ ] Implement order parameter helpers
+- [ ] Implement better plots
+    - [ ] 3D Bandplot
+    - [ ] Phase diagram
+    - [ ] Isolate specific bands
+    - [ ] Coloring based on phase
+- [ ] Documentation/interface files
+- [ ] Logging/diagnostics
+- [ ] Set up as proper package (no need for top-level include)
+- [ ] ODA/DIIS/annealing/other algorithm improvements
+- [ ] General cleanup/style

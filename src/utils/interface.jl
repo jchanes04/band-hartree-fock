@@ -1,0 +1,9 @@
+function compute_noninteracting_spectrum_at_k end
+function get_noninteracting_spectrum_at_k end
+function diagonalize_hamiltonian end
+function get_noninteracting_bands end
+function n_F end
+function expected_filling end
+function find_μ end
+function onehots end
+function construct_central_potential end

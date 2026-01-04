@@ -1,36 +1,83 @@
 using LinearAlgebra, ITensors, Parameters
-include("../src/Utility.jl")
+using .BandHartreeFock
+
+# Create grids in momentum space
+N_kx, N_ky, N_kz = 15, 15, 1
+kx_rad, ky_rad, kz_rad = 0.2, 0.2, π/100
+kx_grid = range(-kx_rad, kx_rad, length=N_kx)
+ky_grid = range(-ky_rad, ky_rad, length=N_ky)
+# kz_grid = range(-kz_rad, kz_rad, length=N_kz)
+kz_grid = [0]
+
+# This problem has 4 orbitals in each layer
+N_orb = 4
+# Number of septuple-layers simualated
+N_SL = 3
+
+ikx = Index(N_kx, "kx")
+iky = Index(N_ky, "ky")
+ikz = Index(N_kz, "kz")
+
+iorb = Index(N_orb, "orb")
+iSL = Index(N_SL, "SL")
 
 @with_kw struct HamiltonianParams
-    ikx::Index
-    iky::Index
-    ikz::Index
-    iorb::Index
-    iSL::Index
-
-    kx_grid::Vector{Float64}
-    ky_grid::Vector{Float64}
-    kz_grid::Vector{Float64}
-
     γ0::Float64
+    # a0 = 4.32, # in-plane lattice constant in A
+    c0::Float64 # out of plane lattice const in nm
+    # d = 0.3, # separation between two SLs in nm
+    ulist::Vector{Float64}
     γ::Float64
-    γaf::Float64
     m0::Float64
-    m1::Float64
-    m2::Float64
     β0::Float64
     β1::Float64
     α::Float64
-    α3::Float64
     t1::Float64
     t2::Float64
     λ::Float64
-    c0::Float64
-    ulist::Vector{Float64}
+    α3::Float64
+    m1::Float64
+    m2::Float64
+    γaf::Float64
 end
 
-function hN_tens(kx, ky, params::HamiltonianParams)
-    @unpack iorb, γ0, γ, m0, β0, β1, α = params
+params = HamiltonianParams(
+    γ0 = -10.0,
+    # a0 = 4.32, # in-plane lattice constant in A
+    c0 = 0.7, # out of plane lattice const in nm
+    # d = 0.3, # separation between two SLs in nm
+    ulist = [0.0 for i in 0:2*N_SL],
+    γ = 17000/4.32^2,
+    m0 = 40.0,
+    β0 = 9400/4.32^2,
+    β1 = 8000000/4.32^3,
+    α = 3200/4.32,
+    t1 = -53.0,
+    t2 = 46.3,
+    λ = 55.7,
+    α3 = 10.0/4.32^2,
+    m1 = 50.0,
+    m2 = 90.0,
+    γaf = 0.5
+)
+
+settings = ProblemSettings(
+    ikx=ikx,
+    iky=iky,
+    ikz=ikz,
+    iorbs=(iorb=iorb, iSL=iSL),
+
+    kx_grid=kx_grid,
+    ky_grid=ky_grid,
+    kz_grid=kz_grid,
+
+    params=params
+)
+
+function hN_tens(kx, ky, settings::ProblemSettings)
+    @unpack iorbs, params = settings
+    @unpack γ0, γ, m0, β0, β1, α = params
+    iorb, = iorbs
 
     result = ITensor(ComplexF64, iorb, iorb')
     # Expect iorb to take 4 values in this problem
@@ -67,8 +114,10 @@ function hN_tens(kx, ky, params::HamiltonianParams)
     return result
 end
 
-function T0_tens(kx, ky, params::HamiltonianParams)
-    @unpack iorb, t1, t2, λ, α3 = params
+function T0_tens(kx, ky, settings::ProblemSettings)
+    @unpack iorbs, params = settings
+    iorb, = iorbs
+    @unpack t1, t2, λ, α3 = params
 
     result = ITensor(ComplexF64, iorb, iorb')
 
@@ -104,8 +153,10 @@ function T0_tens(kx, ky, params::HamiltonianParams)
     return result
 end
 
-function Hmag_tens(kx, ky, params::HamiltonianParams)
-    @unpack iorb, m1, m2 = params
+function Hmag_tens(kx, ky, settings::ProblemSettings)
+    @unpack iorbs, params = settings
+    iorb, = iorbs
+    @unpack m1, m2 = params
 
     result = ITensor(ComplexF64, iorb, iorb')
 
@@ -117,8 +168,10 @@ function Hmag_tens(kx, ky, params::HamiltonianParams)
     return result
 end
 
-function ulist_tens(iSL_val, params::HamiltonianParams)
-    @unpack ulist, iorb = params
+function ulist_tens(iSL_val, settings::ProblemSettings)
+    @unpack iorbs, params = settings
+    iorb, = iorbs
+    @unpack ulist, = params
 
     result = ITensor(ComplexF64, iorb, iorb')
 
@@ -131,17 +184,19 @@ function ulist_tens(iSL_val, params::HamiltonianParams)
     return result
 end
 
-function constructHamiltonian(params::HamiltonianParams)
-    @unpack ikx, iky, ikz, iorb, iSL, c0, γaf, ulist, kx_grid, ky_grid, kz_grid = params
+function constructHamiltonian(settings::ProblemSettings)
+    @unpack ikx, iky, ikz, kx_grid, ky_grid, kz_grid, iorbs, params = settings
+    iorb, iSL = iorbs
+    @unpack c0, γaf = params
 
     result = ITensor(ComplexF64, ikx, iky, ikz, iorb, iorb', iSL, iSL')
 
     for (ikx_val, kx) in enumerate(kx_grid)
 
         for (iky_val, ky) in enumerate(ky_grid)
-            hN_val = hN_tens(kx, ky, params)
+            hN_val = hN_tens(kx, ky, settings)
 
-            T0_val = T0_tens(kx, ky, params)
+            T0_val = T0_tens(kx, ky, settings)
             T0_dag = conj(replaceinds(T0_val, (iorb'=>iorb, iorb=>iorb')))
             # Assign to all ikz entries for this (kx, ky)
             for (ikz_val, kz) in enumerate(kz_grid)
@@ -150,9 +205,9 @@ function constructHamiltonian(params::HamiltonianParams)
                 hop_term2 = im * sin(c0 * kz) * (T0_dag - T0_val)
 
                 for iSL_val in eachval(iSL)
-                    ulist_val = ulist_tens(iSL_val, params)
+                    ulist_val = ulist_tens(iSL_val, settings)
 
-                    block_val = hN_val - (-1)^iSL_val * γaf * Hmag_tens(kx, ky, params) + 0.5 * ulist_val
+                    block_val = hN_val - (-1)^iSL_val * γaf * Hmag_tens(kx, ky, settings) + 0.5 * ulist_val
 
                     # diagonal blocks
                     result += block_val *
@@ -192,7 +247,7 @@ function V(q) #energy.area
     epsilon_r = 20.0
     a0 = 0.432 #nm
     d = 40.0/a0 #40nm in a0 units 
-    V0 = ke/(a0*epsilon_r) #this is now in meV*a0
+    V0 = 1000 * ke/(a0*epsilon_r) #this is now in meV*a0
     x0 = 5.0e-3;
     if q < 1.0e-10
         return d*V0/(1+x0*d*V0)
@@ -201,8 +256,9 @@ function V(q) #energy.area
     end
 end
 
-function layer_mag_mom_tensor(params::HamiltonianParams)
-    @unpack iorb, = params
+function layer_mag_mom_tensor(settings::ProblemSettings)
+    @unpack iorbs, = settings
+    iorb, = iorbs
 
     orbital_block = ITensor(ComplexF64, iorb, iorb')
     orbital_block[iorb => 1, iorb' => 1] = 1
@@ -213,10 +269,11 @@ function layer_mag_mom_tensor(params::HamiltonianParams)
     return orbital_block
 end
 
-function construct_mag_mom_tensor(params::HamiltonianParams)
-    @unpack iSL, = params
+function construct_mag_mom_tensor(settings::ProblemSettings)
+    @unpack iorbs, = settings
+    iSL, = iorbs
 
-    orbital_block = layer_mag_mom_tensor(params)
+    orbital_block = layer_mag_mom_tensor(settings)
 
     alternating_SL = ITensor(ComplexF64, iSL, iSL')
     vals = [(-1)^(iSL_val-1) for iSL_val in eachval(iSL)]
@@ -229,9 +286,10 @@ function construct_mag_mom_tensor(params::HamiltonianParams)
     return orbital_block * alternating_SL
 end
 
-function construct_AFM_mom_tensor(params::HamiltonianParams)
-    @unpack iSL, = params
+function construct_AFM_mom_tensor(settings::ProblemSettings)
+    @unpack iorbs, = settings
+    iSL, = iorbs
 
-    orbital_block = layer_mag_mom_tensor(params)
+    orbital_block = layer_mag_mom_tensor(settings)
     return orbital_block * delta(iSL, iSL')
 end
