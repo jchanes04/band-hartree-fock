@@ -1,5 +1,5 @@
 using LinearAlgebra, ITensors, Parameters
-using .BandHartreeFock
+using BandHartreeFock
 
 # Create grids in momentum space
 N_kx, N_ky, N_kz = 15, 15, 1

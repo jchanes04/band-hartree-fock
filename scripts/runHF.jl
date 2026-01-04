@@ -1,11 +1,10 @@
 using LinearAlgebra, SpecialFunctions, ProgressMeter, JLD2, ITensors, SparseArrays, Parameters
-include("../src/BandHartreeFock.jl")
 include("problemDefs.jl")
 
-using .BandHartreeFock
-using .BandHartreeFock.Plotting
-using .BandHartreeFock.Utils
-using .BandHartreeFock.HartreeFock
+using BandHartreeFock
+using BandHartreeFock.Plotting
+using BandHartreeFock.Utils
+using BandHartreeFock.HartreeFock
 
 println("Done compiling!")
 
