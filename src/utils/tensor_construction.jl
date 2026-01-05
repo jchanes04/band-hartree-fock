@@ -69,7 +69,7 @@ function central_potential_fock_tensor(V::CentralPotential, ρ_tens::ITensor, se
 
     # We divide by N_k since we get one point
     # with nonzero contribution from each momentum pair
-    N_k = dim(ikx) * dim(ikx) * dim(ikz)
+    N_k = dim(ikx) * dim(iky) * dim(ikz)
     F_tens = 1/N_k * V.tensor * ρ_tens
 
     return replaceinds(F_tens, (ikx'=>ikx, iky'=>iky, ikz'=>ikz))
