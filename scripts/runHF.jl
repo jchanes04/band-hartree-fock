@@ -17,6 +17,7 @@ function main()
     problem = HFProblem(
         hamiltonian = H0,
         interaction = interaction,
+        hartree_treatment = NoHartree(),
         settings = settings
     )
 

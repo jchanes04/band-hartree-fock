@@ -13,6 +13,7 @@ println("Constructed H!")
 problem = HFProblem(
     hamiltonian = H,
     interaction = NoPotential(),
+    hartree_treatment = NoHartree(),
     settings = settings
 )
 

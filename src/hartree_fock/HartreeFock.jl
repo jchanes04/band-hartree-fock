@@ -1,6 +1,7 @@
 module HartreeFock
 
-using ..BandHartreeFock: ProblemSettings, HFProblem
+using ..BandHartreeFock
+using ..BandHartreeFock: CentralPotential, HFProblem
 import ..Utils
 
 include("interface.jl")

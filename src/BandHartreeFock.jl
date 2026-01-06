@@ -10,6 +10,6 @@ include("plotting/Plotting.jl")
 # include("hartreeFock.jl")
 include("orderParameters.jl")
 
-export ProblemSettings, HFProblem, CentralPotential, NoPotential
+export ProblemSettings, HFProblem, CentralPotential, NoPotential, NoHartree
 
 end # module

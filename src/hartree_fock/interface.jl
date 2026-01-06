@@ -13,14 +13,12 @@ function naive_SCF end
 """
     get_interacting_state(problem::HFProblem, method::HFMethod)
 
-Get the state (density matrix, Fock term) after solving the interacting Hartree-Fock problem
+Get the state (density matrix) after solving the interacting Hartree-Fock problem
 using the specified `method`.
 
 The method passed in should include a unique key which is used to associate the result to a
 cache entry. If the key already exists in the cache, then cached results may be reused instead
 of recomputing.
-
-The Fock term returned does not implicitly include a negative sign.
 
 # `ρ` Indices
 - `ikx`, `iky`, `ikz`: Crystal momentum
@@ -28,14 +26,6 @@ The Fock term returned does not implicitly include a negative sign.
 
 `ρ` has indices `(ikx, iky, ikz, iorbs..., iorbs...')`
 The two sets of orbital indices form the rows and columns of the density matrix at each ``k`` point.
-
-# `F` Indices
-- `ikx`, `iky`, `ikz`: Crystal momentum
-- `iorbs...`, `iorbs...'`: Problem-specified orbital indices
-
-`F` has indices `(ikx, iky, ikz, iorbs..., iorbs...')`
-The two sets of orbital indicesform the rows and columns of the Fock contribution to the
-HF Hamiltonian at each ``k`` point.
 """
 function get_interacting_state end
 

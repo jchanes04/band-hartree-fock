@@ -1,15 +1,14 @@
 using ITensors, Parameters, Distances
-using ..BandHartreeFock: CentralPotential
+using ..BandHartreeFock
 using .Utils
 
-# TODO: fix assumption of hartree term canceling
 function iterate_ρ_tens(
-    fock_tens::ITensor, problem::HFProblem;
+    hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem;
     filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing
 )
     @unpack ikx, iky, ikz, iorbs = problem.settings
 
-    energies, eigenwavefunctions = diagonalize_hamiltonian(problem.hamiltonian - fock_tens, problem.settings)
+    energies, eigenwavefunctions = diagonalize_hamiltonian(problem.hamiltonian + hartree_tens - fock_tens, problem.settings)
 
     # If filling_frac is nothing, then chemical potential was fixed by the parent caller
     if filling_frac === nothing
@@ -64,9 +63,7 @@ The two sets of orbital indices form the rows and columns of the density matrix 
     mix_frac::Real = 0.1
 end
 
-function naive_SCF(
-    problem::HFProblem{P}, method::NaiveSCF
-) where P <: CentralPotential
+function naive_SCF(problem::HFProblem, method::NaiveSCF)
     @unpack ρ0, filling_frac, μ, termwise_tol, max_iter, mix_frac = method
     @unpack iorbs, ikx, iky, ikz = problem.settings
 
@@ -93,10 +90,11 @@ function naive_SCF(
 	counter = 0
     error = Inf
 	while error > termwise_tol * N_entries
-		F_tens = central_potential_fock_tensor(problem.interaction, ρ, problem.settings)
+        H_tens = compute_hartree_tensor(problem, ρ)
+		F_tens = compute_fock_tensor(problem, ρ)
         ρ_old = ρ
         
-        ρ_new = iterate_ρ_tens(F_tens, problem; filling_frac = filling_frac, μ0 = μ)
+        ρ_new = iterate_ρ_tens(H_tens, F_tens, problem; filling_frac = filling_frac, μ0 = μ)
         ρ = mix_frac * ρ_new + (1 - mix_frac) * ρ_old
         error = norm(ρ_new - ρ_old)
         counter += 1
@@ -106,7 +104,5 @@ function naive_SCF(
         end	
 	end
 
-    F_final = central_potential_fock_tensor(problem.interaction, ρ, problem.settings)
-
-    return ρ, F_final
+    return ρ
 end

@@ -18,6 +18,8 @@ The workflow for most projects will look like:
     Defining the problem-specific physics. This requires the definition of a base noninteracting Hamiltonian and an interaction. To define the Hamiltonian, the user should write their own code which generates an ITensor with the following indices: `ikx, iky, ikz, iorbs..., iorbs...'`. This is to be interpreted as a collection of matrices for every ``k`` point with row indices given by `iorbs...` and column indices given by `iorbs...'`. Naturally, this Hamiltonian is expected to be Hermitian.
 
     To define the interaction, the user should call the utility functions to create one of the built-in interaction types. Currently, the only nontrivial interaction supported is the [`CentralPotential`](@ref), which is created by calling the [`construct_central_potential`](@ref) function with the Fourier transform of the potential as an argument.
+
+    For many classes of problems, the Hartree term will significantly simplify or cancel due to the external environment, which means that specifying the treatment of the Hartree term is essential. Currently, possible values for the Hartree treatment are [`NoHartreee`](@ref), [`NeutralizingBackground`](@ref), and [`FullHartree`](@ref).
     
     It is recommended that the Hamiltonian and interaction are constructed by user-defined functions which take `settings` as an argument, in order to ensure consistent indices and parameter values.
     The Hamiltonian, the interaction, and the settings should be passed into the [`HFProblem`](@ref) constructor through keyword arguments.

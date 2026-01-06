@@ -22,9 +22,7 @@ function get_interacting_state(problem::HFProblem{P}, solver_settings::SolverSet
         mixings = map(x -> n_F(x, μ, 0.001), energies)
         ρ = construct_density_matrix_tensor(wv, mixings, problem.settings)
 
-        F = ITensor(inds(problem.hamiltonian)...)
-
-        return ρ, F
+        return ρ
     end
     return state
 end
@@ -47,12 +45,13 @@ function get_interacting_bands(problem::HFProblem{P}, solver_settings::SolverSet
     return bands
 end
 
-# TODO: fix assumption of hartree term canceling
 function get_interacting_bands(problem::HFProblem{P}, solver_settings::SolverSettings) where P <: CentralPotential
     bands = memoize_dict!(problem.cache, :interacting_bands, solver_settings.key) do
-        ρ, F = get_interacting_state(problem, solver_settings)
+        ρ = get_interacting_state(problem, solver_settings)
+		F_tens = compute_fock_tensor(problem, ρ)
+        H_tens = compute_hartree_tensor(problem, ρ)
 
-        bands = diagonalize_hamiltonian(problem.hamiltonian - F, problem.settings)
+        bands = diagonalize_hamiltonian(problem.hamiltonian + H_tens - F_tens, problem.settings)
         return bands
     end
     return bands

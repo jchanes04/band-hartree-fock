@@ -41,7 +41,6 @@ function construct_density_matrix_tensor(wavefunctions::ITensor, mixings::ITenso
     return ρ
 end
 
-# TODO: implement potentials that depend on orbital indices
 function construct_central_potential(ft_potential::Function, settings::ProblemSettings)
     @unpack ikx, iky, ikz, kx_grid, ky_grid, kz_grid = settings
 
@@ -59,18 +58,47 @@ function construct_central_potential(ft_potential::Function, settings::ProblemSe
         ikx', iky', ikz'
     )
 
-    return CentralPotential(momentum_transfer_tensor)
+    return CentralPotential(
+        ft_potential,
+        momentum_transfer_tensor
+    )
 end
 
 # For the central potential case, we eliminate one free momentum index on the Fock tensor
 # by momentum conservation, so we have one momentum index left and two band indices
-function central_potential_fock_tensor(V::CentralPotential, ρ_tens::ITensor, settings::ProblemSettings)
-    @unpack ikx, iky, ikz, iorbs, kx_grid, ky_grid, kz_grid = settings
+function compute_fock_tensor(problem::HFProblem{P}, ρ_tens::ITensor) where {P <: CentralPotential}
+    @unpack ikx, iky, ikz, iorbs, kx_grid, ky_grid, kz_grid = problem.settings
 
     # We divide by N_k since we get one point
     # with nonzero contribution from each momentum pair
     N_k = dim(ikx) * dim(iky) * dim(ikz)
-    F_tens = 1/N_k * V.tensor * ρ_tens
+    F_tens = 1/N_k * problem.interaction.tensor * ρ_tens
 
     return replaceinds(F_tens, (ikx'=>ikx, iky'=>iky, ikz'=>ikz))
+end
+
+function compute_hartree_tensor(problem::HFProblem{P, HT}, ρ_tens::ITensor) where {P <: AbstractPotential, HT <: NoHartree}
+    # Return empty tensor
+    return ITensor(inds(ρ_tens)...)
+end
+
+# Central potential implies Hartree term is diagonal in momentum
+# and proportional to V(q = 0), which is zero under a neutral background
+function compute_hartree_tensor(problem::HFProblem{P, HT}, ρ_tens::ITensor) where {P <: CentralPotential, HT <: NeutralizingBackground}
+    # Return empty tensor
+    return ITensor(inds(ρ_tens)...)
+end
+
+function compute_hartree_tensor(problem::HFProblem{P, HT}, ρ_tens::ITensor) where {P <: CentralPotential, HT <: FullHartree}
+    @unpack ikx, iky, ikz, kx_grid, ky_grid, kz_grid, iorbs, = problem.settings
+
+    ρ_traced = ρ_tens * mapreduce(i -> delta(i, prime(i)), *, values(iorbs))
+    n = sum(ρ_traced)
+    
+    V0 = problem.interaction.ft_potential(0)
+
+    k_tens = ITensor(V0 * n, ikx, iky, ikz)
+    orb_tens = mapreduce(i -> delta(i, prime(i)), *, values(iorbs))
+
+    return k_tens * orb_tens
 end
