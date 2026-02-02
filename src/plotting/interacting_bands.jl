@@ -1,6 +1,6 @@
 using Plots, ITensors, Parameters
 using ..BandHartreeFock
-using ..BandHartreeFock: memoize_field!
+using ..BandHartreeFock: memoize_field!, AbstractPotential, HartreeTreatment
 using .Utils: get_noninteracting_bands, get_noninteracting_spectrum_at_k, find_μ, n_F
 using .HartreeFock: SolverSettings, get_interacting_bands
 
