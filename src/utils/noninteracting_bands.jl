@@ -27,8 +27,8 @@ function get_noninteracting_spectrum_at_k(problem::HFProblem, ikx_val, iky_val, 
 end
 
 # TODO: implement gauge fixing
-function diagonalize_hamiltonian(H::ITensor, settings::ProblemSettings)
-    @unpack ikx, iky, ikz, iorbs = settings
+function diagonalize_hamiltonian(problem::HFProblem, H::ITensor)
+    @unpack ikx, iky, ikz, iorbs = problem.settings
 
     iorbs_p = map(prime, iorbs)
 
@@ -69,7 +69,7 @@ end
 
 function get_noninteracting_bands(problem::HFProblem)
     bands = memoize_field!(problem.cache, :noninteracting_bands) do
-        bands = diagonalize_hamiltonian(problem.hamiltonian, problem.settings)
+        bands = diagonalize_hamiltonian(problem, problem.hamiltonian)
         return bands
     end
     return bands

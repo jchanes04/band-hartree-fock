@@ -1,9 +1,11 @@
 using ITensors, Parameters
 
 function get_plane_scatterpoints(fixed_index::Pair{Index{Int64}, Int64}, settings::ProblemSettings)
-    @unpack ikx, iky, ikz, kx_grid, ky_grid, kz_grid = settings
+    @unpack ikx, iky, ikz, momentum_grid = settings
     fixed_axis, fixed_index_val = fixed_index
     
+    kx_grid, ky_grid, kz_grid = get_momentum_gridpoints(momentum_grid)
+
     if fixed_axis == ikx
         k_grid_points = [(ky_grid[i], kz_grid[j]) for i in eachval(iky), j in eachval(ikz)]
         k_values = [(fixed_index_val, i, j) for i in eachval(iky), j in eachval(ikz)]
