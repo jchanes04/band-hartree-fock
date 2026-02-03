@@ -10,6 +10,6 @@ include("plot_utils.jl")
 include("noninteracting_bands.jl")
 include("interacting_bands.jl")
 
-export plot_bands_along_slice, plot_bands_along_kaxis, plot_filled_states_plane, plot_μ_occupied_states_plane, get_plane_scatterpoints
+export plot_bands_along_slice, plot_bands_along_kaxis, plot_filled_states_plane, plot_μ_occupied_states_plane, get_plane_scatterpoints, plot_3d_band_structure
 
 end # module

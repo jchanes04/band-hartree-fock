@@ -14,6 +14,7 @@ function compute_noninteracting_spectrum_at_k(problem::HFProblem, ikx_val, iky_v
     # D and P are indexed by a "compound index" λ formed by the right indices
 	iλ = commonind(D, P)
     spectrum = [real(D[iλ => n, iλ' => n]) for n in eachval(iλ)]
+    sort!(spectrum)
 
     return spectrum
 end

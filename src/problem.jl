@@ -7,6 +7,7 @@ struct UniformGrid <: MomentumGrid
     kx_rad::Float64
     ky_rad::Float64
     kz_rad::Float64
+    wrap_edges::Tuple{Bool, Bool, Bool}
 end
 
 """
