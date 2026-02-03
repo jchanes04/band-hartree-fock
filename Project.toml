@@ -1,7 +1,10 @@
 name = "BandHartreeFock"
 uuid = "31900501-d0e0-4ffc-b739-c513ec398507"
-authors = ["jchanes04 <coolwolfs8@gmail.com> and contributors"]
 version = "1.0.0-DEV"
+authors = ["jchanes04 <coolwolfs8@gmail.com> and contributors"]
+
+[workspace]
+projects = ["docs"]
 
 [deps]
 Combinatorics = "861a8166-3701-5b0c-9a16-15d98fcdc6aa"
@@ -23,6 +26,7 @@ Roots = "f2b01f46-fcfa-551c-844a-d8ac1e96c665"
 SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 SpecialFunctions = "276daf66-3868-5448-9aa4-cd146d93841b"
 SpecialPolynomials = "a25cea48-d430-424a-8ee7-0d3ad3742e9e"
+Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 
 [compat]
 Combinatorics = "1.0.3"
@@ -44,6 +48,7 @@ Roots = "2.2.10"
 SparseArrays = "1.11.0"
 SpecialFunctions = "2.5.1"
 SpecialPolynomials = "0.5.0"
+Statistics = "1.11.1"
 julia = "1.10"
 
 [extras]
@@ -51,6 +56,3 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
 test = ["Test"]
-
-[workspace]
-projects = ["docs"]

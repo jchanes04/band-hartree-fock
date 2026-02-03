@@ -1,6 +1,7 @@
 using Plots, ITensors, Parameters
 using ..BandHartreeFock: memoize_field!
-using .Utils: get_noninteracting_bands, get_noninteracting_spectrum_at_k, find_μ, n_F
+# using .Utils: get_noninteracting_bands, get_noninteracting_spectrum_at_k, find_μ, n_F, get_momentum_gridpoints
+using .Utils
 
 function plot_bands_along_slice(
     problem::HFProblem, k_slice::Vector{Tuple{Int64, Int64, Int64}};
@@ -20,8 +21,10 @@ function plot_bands_along_kaxis(
     problem::HFProblem, iaxis::Index{Int64}, fixed_indices::Dict{Index{Int64}, Int64};
     bands_plot_kwargs::NamedTuple=NamedTuple()
 )
-    @unpack ikx, iky, ikz, kx_grid, ky_grid, kz_grid = problem.settings
+    @unpack ikx, iky, ikz, momentum_grid = problem.settings
 
+    kx_grid, ky_grid, kz_grid = get_momentum_gridpoints(momentum_grid)
+    
     if iaxis == ikx
         k_slice = [(i, fixed_indices[iky], fixed_indices[ikz]) for i in eachval(ikx)]
         fixed_kvals = (("ky", ky_grid[fixed_indices[iky]]), ("kz", kz_grid[fixed_indices[ikz]]))
@@ -51,7 +54,7 @@ function plot_filled_states_plane(
     problem::HFProblem,  fixed_index::Pair{Index{Int64}, Int64}, filling_frac::Float64;
     band_num::Int64 = 1, occ_plot_kwargs::NamedTuple=NamedTuple()
 )
-    @unpack ikx, iky, ikz, iorbs, kx_grid, ky_grid, kz_grid = problem.settings
+    @unpack ikx, iky, ikz, iorbs = problem.settings
 
     states_per_k = prod(dim, values(iorbs))
     T = 1
@@ -88,7 +91,7 @@ function plot_μ_occupied_states_plane(
     problem::HFProblem, fixed_index::Pair{Index{Int64}, Int64}, μ::Real;
     band_num::Int64 = 1, occ_plot_kwargs::NamedTuple=NamedTuple()
 )
-    @unpack ikx, iky, ikz, kx_grid, ky_grid, kz_grid = problem.settings
+    @unpack ikx, iky, ikz = problem.settings
 
     T = 1
     

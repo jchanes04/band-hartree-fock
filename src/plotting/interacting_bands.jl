@@ -1,12 +1,13 @@
 using Plots, ITensors, Parameters
-using ..BandHartreeFock: memoize_field!
+using ..BandHartreeFock
+using ..BandHartreeFock: memoize_field!, AbstractPotential, HartreeTreatment, UniformMomentum, FoldedMomentum
 using .Utils: get_noninteracting_bands, get_noninteracting_spectrum_at_k, find_μ, n_F
 using .HartreeFock: SolverSettings, get_interacting_bands
 
 function plot_bands_along_slice(
-    problem::HFProblem, solver_settings::SolverSettings, k_slice::Vector{Tuple{Int64, Int64, Int64}};
+    problem::HFProblem{P, HT, MS}, solver_settings::SolverSettings, k_slice::Vector{Tuple{Int64, Int64, Int64}};
     bands_plot_kwargs::NamedTuple=NamedTuple()
-)
+) where {P <: AbstractPotential, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack ikx, iky, ikz = problem.settings
     
     energies, _ = get_interacting_bands(problem, solver_settings)
@@ -36,12 +37,20 @@ function plot_bands_along_slice(
     return bandplot
 end
 
+function plot_bands_along_slice(
+    problem::HFProblem{P, HT, MS}, solver_settings::SolverSettings, k_slice::Vector{Tuple{Int64, Int64, Int64}};
+    bands_plot_kwargs::NamedTuple=NamedTuple()
+) where {P <: AbstractPotential, HT <: HartreeTreatment, MS <: FoldedMomentum}
+    throw(ErrorException("Folded plots not implemented yet"))
+end
+
 function plot_bands_along_kaxis(
     problem::HFProblem, solver_settings::SolverSettings, iaxis::Index{Int64}, fixed_indices::Dict{Index{Int64}, Int64};
     bands_plot_kwargs::NamedTuple=NamedTuple()
 )
-    @unpack ikx, iky, ikz, kx_grid, ky_grid, kz_grid = problem.settings
+    @unpack ikx, iky, ikz, momentum_grid = problem.settings
 
+    kx_grid, ky_grid, kz_grid = get_momentum_gridpoints(momentum_grid)
     if iaxis == ikx
         k_slice = [(i, fixed_indices[iky], fixed_indices[ikz]) for i in eachval(ikx)]
         fixed_kvals = (("ky", ky_grid[fixed_indices[iky]]), ("kz", kz_grid[fixed_indices[ikz]]))
@@ -71,7 +80,7 @@ function plot_filled_states_plane(
     problem::HFProblem, solver_settings::SolverSettings, fixed_index::Pair{Index{Int64}, Int64}, filling_frac::Float64;
     band_num::Int64 = 1, occ_plot_kwargs::NamedTuple=NamedTuple()
 )
-    @unpack ikx, iky, ikz, iorbs, kx_grid, ky_grid, kz_grid = problem.settings
+    @unpack ikx, iky, ikz, iorbs, momentum_grid = problem.settings
 
     states_per_k = prod(dim, values(iorbs))
     T = 1

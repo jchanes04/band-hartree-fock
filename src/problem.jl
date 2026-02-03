@@ -1,5 +1,14 @@
 using Parameters, ITensors
 
+abstract type MomentumGrid end
+
+struct UniformGrid <: MomentumGrid
+    num_points::Tuple{Int64, Int64, Int64}
+    kx_rad::Float64
+    ky_rad::Float64
+    kz_rad::Float64
+end
+
 """
 Settings for a specific problem instance, including relevant indices, grids, and parameters.
 
@@ -8,25 +17,36 @@ This struct has been defined to use keyword arguments in the constructor.
 # Fields
 - `ikx, iky, ikz::Index`: Momentum indices
 - `iorbs::NamedTuple`: Named tuple of orbital indices (all indices other than momentum)
-- `kx_grid, ky_grid, kz_grid::Vector{Float64}`: Mapping from index values to physical momenta
+- `momentum_grid::MomentumGrid`: Mapping from index values to physical momenta. 
+- `reciprocal_basis::NTuple{3, NTuple{3, Float64}}`: List of reciprocal lattice basis vectors
 - `params`: User-created struct of parameters. Used for convenience in accessing parameters
     inside user-created functions.
 """
-@with_kw struct ProblemSettings{PP}
+@with_kw struct ProblemSettings{MG <: MomentumGrid, PP}
     ikx::Index
     iky::Index
     ikz::Index
     iorbs::NamedTuple{<:Any, <:Tuple{Vararg{Index}}}
 
-    kx_grid::Vector{Float64}
-    ky_grid::Vector{Float64}
-    kz_grid::Vector{Float64}
+    momentum_grid::MG
+    reciprocal_basis::NTuple{3, NTuple{3, Float64}}
 
     params::PP
 end
 
+@with_kw struct MomentumFolding
+    folding_map::Dict{NTuple{3, Int}, Tuple{Int, Int}}
+    unfolding_map::Dict{Tuple{Int, Int}, NTuple{3, Int}}
+    RBZ_points::Array{NTuple{3, Float64}}
+    folding_index::Index
+    k_index::Index
+    combiner_tens::ITensor
+    momentum_conservation_tens::ITensor
+end
+
 # Use @kwdef to support defaults without breaking tooling
 Base.@kwdef mutable struct HFCache
+    momentum_folding::Union{MomentumFolding, Nothing} = nothing
     noninteracting_spectrum_at_k::Dict{NTuple{3, Int}, Vector{Float64}} = Dict()
     noninteracting_bands::Union{Tuple{ITensor, ITensor}, Nothing} = nothing
     interacting_spectrum_at_k::Dict{NTuple{3, Int}, Vector{Float64}} = Dict()
@@ -76,6 +96,15 @@ and where the real-space density is expected to be uniform.
 """
 struct NoHartree <: HartreeTreatment end
 
+abstract type MomentumStructure end
+
+struct UniformMomentum <: MomentumStructure end
+
+@with_kw struct FoldedMomentum{N} <: MomentumStructure
+    Qs::NTuple{N, Tuple{Float64, Float64, Float64}}
+    truncation_limit = 2
+end
+
 """
 Specifications for a physical Hartree-Fock problem, created by the user
 
@@ -95,10 +124,11 @@ Specifications for a physical Hartree-Fock problem, created by the user
 `hamiltonian` has indices `(ikx, iky, ikz, iorbs..., iorbs...')`
 The two sets of orbital indices form the rows and columns of the Hamiltonian matrix at each ``k`` point.
 """
-Base.@kwdef struct HFProblem{P <: AbstractPotential, HT <: HartreeTreatment}
+Base.@kwdef struct HFProblem{P <: AbstractPotential, HT <: HartreeTreatment, MS <: MomentumStructure, PS <: ProblemSettings}
     hamiltonian::ITensor
     interaction::P
     hartree_treatment::HT
-    settings::ProblemSettings
+    momentum_structure::MS
+    settings::PS
     cache::HFCache = HFCache()
 end

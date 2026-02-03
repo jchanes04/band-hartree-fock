@@ -1,14 +1,44 @@
 using ITensors, Parameters, Distances
 using ..BandHartreeFock
+using ..BandHartreeFock: AbstractPotential, HartreeTreatment, FoldedMomentum
 using .Utils
 
 function iterate_ρ_tens(
-    hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem;
+    hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{P, HT, MS};
     filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing
-)
+) where {P <: AbstractPotential, HT <: HartreeTreatment, MS <: FoldedMomentum}
     @unpack ikx, iky, ikz, iorbs = problem.settings
 
-    energies, eigenwavefunctions = diagonalize_hamiltonian(problem.hamiltonian + hartree_tens - fock_tens, problem.settings)
+    unfolded_hartree = unfold_HF_tensor(problem, hartree_tens)
+    unfolded_fock = unfold_HF_tensor(problem, fock_tens)
+
+    hamiltonian_relabled = replaceinds(problem.hamiltonian, (ikx, iky, ikz), (ikx'', iky'', ikz''))
+
+    diagonalize_k_tens = ITensor(
+        ikx, iky, ikz,
+        ikx', iky', ikz',
+        ikx'', iky'', ikz''
+    )
+    for ikx_val in eachval(ikx),
+        iky_val in eachval(iky),
+        ikz_val in eachval(ikz)
+        diagonalize_k_tens += onehots(
+            (
+                ikx, iky, ikz,
+                ikx', iky', ikz',
+                ikx'', iky'', ikz''
+            ),
+            (
+                ikx_val, iky_val, ikz_val,
+                ikx_val, iky_val, ikz_val,
+                ikx_val, iky_val, ikz_val
+            )
+        )
+    end
+
+    diagonalized_hamiltonian = hamiltonian_relabled * diagonalize_k_tens
+
+    energies, eigenwavefunctions = diagonalize_unfolded_hamiltonian(problem, diagonalized_hamiltonian + unfolded_hartree - unfolded_fock)
 
     # If filling_frac is nothing, then chemical potential was fixed by the parent caller
     if filling_frac === nothing
@@ -20,7 +50,8 @@ function iterate_ρ_tens(
     end
     
     mixings = map(x -> n_F(x, μ, 0.001), energies)
-    ρ_tens = construct_density_matrix_tensor(eigenwavefunctions, mixings, problem.settings)
+
+    ρ_tens = construct_unfolded_density_matrix_tensor(problem, eigenwavefunctions, mixings)
 
     return ρ_tens
 end
@@ -67,6 +98,8 @@ function naive_SCF(problem::HFProblem, method::NaiveSCF)
     @unpack ρ0, filling_frac, μ, termwise_tol, max_iter, mix_frac = method
     @unpack iorbs, ikx, iky, ikz = problem.settings
 
+    folding_tens = get_folding_tensor(problem)
+
     # Enforce that exactly one of filling_frac or μ is specified
     if (filling_frac === nothing) == (μ === nothing)
         throw(ArgumentError("You must specify exactly one of `filling_frac` or `μ`."))
@@ -82,7 +115,7 @@ function naive_SCF(problem::HFProblem, method::NaiveSCF)
         end
 
         mixings = map(x -> n_F(x, μ, 0.001), energies)
-        ρ0 = construct_density_matrix_tensor(wv, mixings, problem.settings)
+        ρ0 = construct_density_matrix_tensor(problem, wv, mixings)
     end
 
     ρ = ρ0
@@ -93,6 +126,9 @@ function naive_SCF(problem::HFProblem, method::NaiveSCF)
         H_tens = compute_hartree_tensor(problem, ρ)
 		F_tens = compute_fock_tensor(problem, ρ)
         ρ_old = ρ
+
+        # @show ρ
+        # @show F_tens
         
         ρ_new = iterate_ρ_tens(H_tens, F_tens, problem; filling_frac = filling_frac, μ0 = μ)
         ρ = mix_frac * ρ_new + (1 - mix_frac) * ρ_old

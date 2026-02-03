@@ -11,12 +11,12 @@ bypass caching, you probably should use one of these instead.
 function naive_SCF end
 
 """
-    get_interacting_state(problem::HFProblem, method::HFMethod)
+    get_interacting_state(problem::HFProblem, solver_settings::SolverSettings)
 
 Get the state (density matrix) after solving the interacting Hartree-Fock problem
-using the specified `method`.
+using the specified `solver_settings`.
 
-The method passed in should include a unique key which is used to associate the result to a
+The solver settings passed in should include a unique key which is used to associate the result to a
 cache entry. If the key already exists in the cache, then cached results may be reused instead
 of recomputing.
 
@@ -30,12 +30,12 @@ The two sets of orbital indices form the rows and columns of the density matrix 
 function get_interacting_state end
 
 """
-    get_interacting_bands(problem::HFProblem, method::HFMethod)
+    get_interacting_bands(problem::HFProblem, solver_settings::SolverSettings)
 
 Get the bands (energies, wavefunctions) after solving the interacting Hartree-Fock problem
-using the specified `method`.
+using the specified `solver_settings`.
 
-The method passed in should include a unique key which is used to associate the result to a
+The solver settings passed in should include a unique key which is used to associate the result to a
 cache entry. If the key already exists in the cache, then cached results may be reused instead
 of recomputing. 
 

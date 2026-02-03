@@ -4,10 +4,7 @@ using BandHartreeFock
 # Create grids in momentum space
 N_kx, N_ky, N_kz = 15, 15, 1
 kx_rad, ky_rad, kz_rad = 0.2, 0.2, π/100
-kx_grid = range(-kx_rad, kx_rad, length=N_kx)
-ky_grid = range(-ky_rad, ky_rad, length=N_ky)
-# kz_grid = range(-kz_rad, kz_rad, length=N_kz)
-kz_grid = [0]
+momentum_grid = construct_uniform_grid((N_kx, N_ky, N_kz), kx_rad, ky_rad, kz_rad)
 
 # This problem has 4 orbitals in each layer
 N_orb = 4
@@ -67,9 +64,7 @@ settings = ProblemSettings(
     ikz=ikz,
     iorbs=(iorb=iorb, iSL=iSL),
 
-    kx_grid=kx_grid,
-    ky_grid=ky_grid,
-    kz_grid=kz_grid,
+    momentum_grid=momentum_grid,
 
     params=params
 )
@@ -185,12 +180,13 @@ function ulist_tens(iSL_val, settings::ProblemSettings)
 end
 
 function constructHamiltonian(settings::ProblemSettings)
-    @unpack ikx, iky, ikz, kx_grid, ky_grid, kz_grid, iorbs, params = settings
+    @unpack ikx, iky, ikz, iorbs, momentum_grid, params = settings
     iorb, iSL = iorbs
     @unpack c0, γaf = params
 
     result = ITensor(ComplexF64, ikx, iky, ikz, iorb, iorb', iSL, iSL')
 
+    kx_grid, ky_grid, kz_grid = get_momentum_gridpoints(momentum_grid)
     for (ikx_val, kx) in enumerate(kx_grid)
 
         for (iky_val, ky) in enumerate(ky_grid)
