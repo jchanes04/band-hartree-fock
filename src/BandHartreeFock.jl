@@ -8,6 +8,7 @@ include("utils/Utils.jl")
 include("hartree_fock/HartreeFock.jl")
 include("order_parameters/OrderParameters.jl")
 include("plotting/Plotting.jl")
+include("analysis/Analysis.jl")
 # include("hartreeFock.jl")
 
 export ProblemSettings, HFProblem, CentralPotential, NoPotential, NoHartree, FullHartree, UniformMomentum, FoldedMomentum

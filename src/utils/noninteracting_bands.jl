@@ -27,7 +27,6 @@ function get_noninteracting_spectrum_at_k(problem::HFProblem, ikx_val, iky_val, 
     return spectrum
 end
 
-# TODO: implement gauge fixing
 function diagonalize_hamiltonian(problem::HFProblem, H::ITensor)
     @unpack ikx, iky, ikz, iorbs = problem.settings
 
