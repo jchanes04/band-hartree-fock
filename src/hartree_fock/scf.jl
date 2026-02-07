@@ -7,31 +7,32 @@ function iterate_ρ_tens(
     hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{P, HT, MS};
     filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing
 ) where {P <: AbstractPotential, HT <: HartreeTreatment, MS <: FoldedMomentum}
-    @unpack ikx, iky, ikz, iorbs = problem.settings
+    @unpack momentum_indices, iorbs = problem.settings
+    ikμ1, ikμ2, ikμ3 = momentum_indices
 
     unfolded_hartree = unfold_HF_tensor(problem, hartree_tens)
     unfolded_fock = unfold_HF_tensor(problem, fock_tens)
 
-    hamiltonian_relabled = replaceinds(problem.hamiltonian, (ikx, iky, ikz), (ikx'', iky'', ikz''))
+    hamiltonian_relabled = replaceinds(problem.hamiltonian, (ikμ1, ikμ2, ikμ3), (ikμ1'', ikμ2'', ikμ3''))
 
     diagonalize_k_tens = ITensor(
-        ikx, iky, ikz,
-        ikx', iky', ikz',
-        ikx'', iky'', ikz''
+        ikμ1, ikμ2, ikμ3,
+        ikμ1', ikμ2', ikμ3',
+        ikμ1'', ikμ2'', ikμ3''
     )
-    for ikx_val in eachval(ikx),
-        iky_val in eachval(iky),
-        ikz_val in eachval(ikz)
+    for ikμ1_val in eachval(ikμ1),
+        ikμ2_val in eachval(ikμ2),
+        ikμ3_val in eachval(ikμ3)
         diagonalize_k_tens += onehots(
             (
-                ikx, iky, ikz,
-                ikx', iky', ikz',
-                ikx'', iky'', ikz''
+                ikμ1, ikμ2, ikμ3,
+                ikμ1', ikμ2', ikμ3',
+                ikμ1'', ikμ2'', ikμ3''
             ),
             (
-                ikx_val, iky_val, ikz_val,
-                ikx_val, iky_val, ikz_val,
-                ikx_val, iky_val, ikz_val
+                ikμ1_val, ikμ2_val, ikμ3_val,
+                ikμ1_val, ikμ2_val, ikμ3_val,
+                ikμ1_val, ikμ2_val, ikμ3_val
             )
         )
     end
@@ -45,7 +46,7 @@ function iterate_ρ_tens(
         μ = μ0
     else
         states_per_k = prod(dim, values(iorbs))
-        num_filled_states = filling_frac * states_per_k * dim(ikx) * dim(iky) * dim(ikz)
+        num_filled_states = filling_frac * states_per_k * dim(ikμ1) * dim(ikμ2) * dim(ikμ3)
         μ = find_μ(energies, num_filled_states, T=0.001)
     end
     
@@ -79,10 +80,10 @@ This struct has been defined to use keyword arguments in the constructor.
     Defaults to `0.1`.
 
 # `ρ0` Indices
-- `ikx`, `iky`, `ikz`: Crystal momentum
+- `ikμ1`, `ikμ2`, `ikμ3`: Crystal momentum
 - `iorbs...`: Problem-specified orbital indices
 
-`ρ0` has indices `(ikx, iky, ikz, iorbs..., iorbs...')`
+`ρ0` has indices `(ikμ1, ikμ2, ikμ3, iorbs..., iorbs...')`
 The two sets of orbital indices form the rows and columns of the density matrix at each ``k`` point.
 """
 @with_kw struct NaiveSCF <: HFMethod
@@ -96,7 +97,8 @@ end
 
 function naive_SCF(problem::HFProblem, method::NaiveSCF)
     @unpack ρ0, filling_frac, μ, termwise_tol, max_iter, mix_frac = method
-    @unpack iorbs, ikx, iky, ikz = problem.settings
+    @unpack momentum_indices, iorbs = problem.settings
+    ikμ1, ikμ2, ikμ3 = momentum_indices
 
     folding_tens = get_folding_tensor(problem)
 
@@ -110,7 +112,7 @@ function naive_SCF(problem::HFProblem, method::NaiveSCF)
 
         if μ === nothing
             states_per_k = prod(dim, values(iorbs))
-            num_filled_states = filling_frac * dim(ikx) * dim(iky) * dim(ikz) * states_per_k
+            num_filled_states = filling_frac * dim(ikμ1) * dim(ikμ2) * dim(ikμ3) * states_per_k
             μ = find_μ(energies, num_filled_states, T=0.001)
         end
 

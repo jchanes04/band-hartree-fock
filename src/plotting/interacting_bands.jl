@@ -8,17 +8,18 @@ function plot_bands_along_slice(
     problem::HFProblem{P, HT, MS}, solver_settings::SolverSettings, k_slice::Vector{Tuple{Int64, Int64, Int64}};
     bands_plot_kwargs::NamedTuple=NamedTuple()
 ) where {P <: AbstractPotential, HT <: HartreeTreatment, MS <: UniformMomentum}
-    @unpack ikx, iky, ikz = problem.settings
+    @unpack momentum_indices, = problem.settings
+    ikμ1, ikμ2, ikμ3
     
     energies, _ = get_interacting_bands(problem, solver_settings)
-    iband = uniqueind(energies, (ikx, iky, ikz))
+    iband = uniqueind(energies, (ikμ1, ikμ2, ikμ3))
 
     energy_tensors = [
         energies * 
-            onehot(ikx => ikx_val) *
-            onehot(iky => iky_val) *
-            onehot(ikz => ikz_val)
-        for (ikx_val, iky_val, ikz_val) in k_slice
+            onehot(ikμ1 => ikμ1_val) *
+            onehot(ikμ2 => ikμ2_val) *
+            onehot(ikμ3 => ikμ3_val)
+        for (ikμ1_val, ikμ2_val, ikμ3_val) in k_slice
     ]
     energy_lists = [
         [
@@ -48,7 +49,8 @@ function plot_bands_along_kaxis(
     problem::HFProblem, solver_settings::SolverSettings, iaxis::Index{Int64}, fixed_indices::Dict{Index{Int64}, Int64};
     bands_plot_kwargs::NamedTuple=NamedTuple()
 )
-    @unpack ikx, iky, ikz, momentum_grid = problem.settings
+    # FIX LATER
+    @unpack momentum_indices, momentum_grid = problem.settings
 
     kx_grid, ky_grid, kz_grid = get_momentum_gridpoints(momentum_grid)
     if iaxis == ikx

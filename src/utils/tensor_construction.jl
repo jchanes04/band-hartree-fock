@@ -2,8 +2,9 @@ using ITensors, Parameters
 using ..BandHartreeFock
 
 function construct_density_matrix_tensor(problem::HFProblem, wavefunctions::ITensor, mixings::ITensor)
-    @unpack ikx, iky, ikz, iorbs = problem.settings
-    iband = uniqueind(mixings, (ikx, iky, ikz))
+    @unpack momentum_indices, iorbs = problem.settings
+    ikμ1, ikμ2, ikμ3 = momentum_indices
+    iband = uniqueind(mixings, (ikμ1, ikμ2, ikμ3))
 
     println("Constructing density matrix...")
 
@@ -24,19 +25,19 @@ function construct_density_matrix_tensor(problem::HFProblem, wavefunctions::ITen
 
     folding_tens_diagonal = folding_tens_relabled * diagonalize_fold_tens
 
-    ρ_unfolded = ITensor(ikx, iky, ikz, iorbs..., iorbs_p...)
+    ρ_unfolded = ITensor(ikμ1, ikμ2, ikμ3, iorbs..., iorbs_p...)
 
-    for ikx_val in eachval(ikx), iky_val in eachval(iky), ikz_val in eachval(ikz)
+    for ikμ1_val in eachval(ikμ1), ikμ2_val in eachval(ikμ2), ikμ3_val in eachval(ikμ3)
         U = wavefunctions *
-            onehot(ikx => ikx_val) *
-            onehot(iky => iky_val) *
-            onehot(ikz => ikz_val)
+            onehot(ikμ1 => ikμ1_val) *
+            onehot(ikμ2 => ikμ2_val) *
+            onehot(ikμ3 => ikμ3_val)
 
         mixing_mat = sum(
             mixings[
-                ikx => ikx_val,
-                iky => iky_val,
-                ikz => ikz_val,
+                ikμ1 => ikμ1_val,
+                ikμ2 => ikμ2_val,
+                ikμ3 => ikμ3_val,
                 iband => iband_val
             ] *
                 onehot(iband => iband_val) *
@@ -48,9 +49,9 @@ function construct_density_matrix_tensor(problem::HFProblem, wavefunctions::ITen
 
         ρ_unfolded +=
             U * mixing_mat * U_dag *
-            onehot(ikx => ikx_val) *
-            onehot(iky => iky_val) *
-            onehot(ikz => ikz_val)
+            onehot(ikμ1 => ikμ1_val) *
+            onehot(ikμ2 => ikμ2_val) *
+            onehot(ikμ3 => ikμ3_val)
     end
 
     ρ = ρ_unfolded * folding_tens_diagonal
@@ -60,7 +61,7 @@ function construct_density_matrix_tensor(problem::HFProblem, wavefunctions::ITen
 end
 
 function construct_unfolded_density_matrix_tensor(problem::HFProblem, wavefunctions::ITensor, mixings::ITensor)
-    @unpack ikx, iky, ikz, iorbs = problem.settings
+    @unpack iorbs, = problem.settings
     println("Constructing density matrix...")
 
     iorbs_p = map(prime, iorbs)
@@ -96,27 +97,28 @@ function construct_unfolded_density_matrix_tensor(problem::HFProblem, wavefuncti
     return ρ
 end
 
+# FIX LATER
 # TODO: evaluate whether this is necessary?
 function construct_central_potential(ft_potential::Function, settings::ProblemSettings)
-    @unpack ikx, iky, ikz, momentum_grid = settings
-
-    kx_grid, ky_grid, kz_grid = get_momentum_gridpoints(momentum_grid)
+    @unpack momentum_indices, momentum_grid = settings
+    ikμ1, ikμ2, ikμ3 = momentum_indices
+    N1, N2, N3 = dim(ikμ1), dim(ikμ2), dim(ikμ3)
 
     A_array = [
         let
-            wrapped = wrap_to_BZ(settings, (kx - kxp, ky - kyp, kz - kzp))
+            wrapped = wrap_to_BZ(settings, k .- kp)
             ft_potential(norm(wrapped))
         end
-        for kx in kx_grid, ky in ky_grid, kz in kz_grid,
-            kxp in kx_grid, kyp in ky_grid, kzp in kz_grid
+        for (_, k) in get_momentum_gridpoints(momentum_grid),
+            (_, kp) in get_momentum_gridpoints(momentum_grid)
     ]
 
     momentum_transfer_tensor = ITensor(
         reshape(A_array,
-            length(kx_grid), length(ky_grid), length(kz_grid),
-            length(kx_grid), length(ky_grid), length(kz_grid)),
-        ikx, iky, ikz,
-        ikx', iky', ikz'
+            N1, N2, N3,
+            N1, N2, N3),
+        ikμ1, ikμ2, ikμ3,
+        ikμ1', ikμ2', ikμ3'
     )
 
     return CentralPotential(
@@ -126,7 +128,8 @@ function construct_central_potential(ft_potential::Function, settings::ProblemSe
 end
 
 function compute_fock_tensor(problem::HFProblem{P, HT, MS}, ρ_tens::ITensor) where {P <: CentralPotential, HT <: HartreeTreatment, MS <: FoldedMomentum}
-    @unpack ikx, iky, ikz, momentum_grid, iorbs, = problem.settings
+    @unpack momentum_indices, momentum_grid, iorbs, = problem.settings
+    ikμ1, ikμ2, ikμ3 = momentum_indices
     
     println("Constructing Fock tensor...")
 
@@ -139,11 +142,11 @@ function compute_fock_tensor(problem::HFProblem{P, HT, MS}, ρ_tens::ITensor) wh
     result = ITensor(inds(ρ_tens)...)
 
     # O(# gridpoints^2) computation, could be turned into O(# reduced points * (# pseudobands)^2)
-    for ikx_val_1 in eachval(ikx), iky_val_1 in eachval(iky), ikz_val_1 in eachval(ikz),
-        ikx_val_3 in eachval(ikx), iky_val_3 in eachval(iky), ikz_val_3 in eachval(ikz)
+    for ikμ1_val_1 in eachval(ikμ1), ikμ2_val_1 in eachval(ikμ2), ikμ3_val_1 in eachval(ikμ3),
+        ikμ1_val_3 in eachval(ikμ1), ikμ2_val_3 in eachval(ikμ2), ikμ3_val_3 in eachval(ikμ3)
         
-        folded_vals_1 = get(folding_map, (ikx_val_1, iky_val_1, ikz_val_1), nothing)
-        folded_vals_3 = get(folding_map, (ikx_val_3, iky_val_3, ikz_val_3), nothing)
+        folded_vals_1 = get(folding_map, (ikμ1_val_1, ikμ2_val_1, ikμ3_val_1), nothing)
+        folded_vals_3 = get(folding_map, (ikμ1_val_3, ikμ2_val_3, ikμ3_val_3), nothing)
 
         if folded_vals_1 === nothing || folded_vals_3 === nothing
             throw(ErrorException("Failed to find folded gridpoint in map"))
@@ -162,10 +165,10 @@ function compute_fock_tensor(problem::HFProblem{P, HT, MS}, ρ_tens::ITensor) wh
                 continue
             end
 
-            ikx_val_4, iky_val_4, ikz_val_4 = ik_vals_4
+            ikμ1_val_4, ikμ2_val_4, ikμ3_val_4 = ik_vals_4
             V_entry = V_tens * onehots(
-                (ikx, iky, ikz, ikx', iky', ikz'),
-                (ikx_val_1, iky_val_1, ikz_val_1, ikx_val_4, iky_val_4, ikz_val_4)
+                (ikμ1, ikμ2, ikμ3, ikμ1', ikμ2', ikμ3'),
+                (ikμ1_val_1, ikμ2_val_1, ikμ3_val_1, ikμ1_val_4, ikμ2_val_4, ikμ3_val_4)
             )
 
             ρ_entries = ρ_tens * onehots((ikr, ifold, ifold'), (ikr_val, alpha_4, alpha_2))
@@ -205,7 +208,8 @@ function compute_n_tens(problem::HFProblem{P, HT, MS}, ρ_tens::ITensor) where {
 end
 
 function compute_hartree_tensor(problem::HFProblem{P, HT, MS}, ρ_tens::ITensor) where {P <: CentralPotential, HT <: FullHartree, MS <: FoldedMomentum}
-    @unpack ikx, iky, ikz, momentum_grid, iorbs, = problem.settings
+    @unpack momentum_indices, momentum_grid, iorbs, = problem.settings
+    ikμ1, ikμ2, ikμ3 = momentum_indices
     
     println("Constructing Hartree tensor...")
 
@@ -223,11 +227,11 @@ function compute_hartree_tensor(problem::HFProblem{P, HT, MS}, ρ_tens::ITensor)
     result = ITensor(inds(ρ_tens)...)
 
     # O(# gridpoints^2) computation, could be turned into O(# reduced points * (# pseudobands)^2)
-    for ikx_val_1 in eachval(ikx), iky_val_1 in eachval(iky), ikz_val_1 in eachval(ikz),
-        ikx_val_3 in eachval(ikx), iky_val_3 in eachval(iky), ikz_val_3 in eachval(ikz)
+    for ikμ1_val_1 in eachval(ikμ1), ikμ2_val_1 in eachval(ikμ2), ikμ3_val_1 in eachval(ikμ3),
+        ikμ1_val_3 in eachval(ikμ1), ikμ2_val_3 in eachval(ikμ2), ikμ3_val_3 in eachval(ikμ3)
         
-        folded_vals_1 = folding_map[(ikx_val_1, iky_val_1, ikz_val_1)]
-        folded_vals_3 = folding_map[(ikx_val_3, iky_val_3, ikz_val_3)]
+        folded_vals_1 = folding_map[(ikμ1_val_1, ikμ2_val_1, ikμ3_val_1)]
+        folded_vals_3 = folding_map[(ikμ1_val_3, ikμ2_val_3, ikμ3_val_3)]
 
         if folded_vals_1 === nothing || folded_vals_3 === nothing
             throw(ErrorException("Failed to find folded gridpoint in map"))
@@ -238,8 +242,8 @@ function compute_hartree_tensor(problem::HFProblem{P, HT, MS}, ρ_tens::ITensor)
         end
 
         V_entry = V_tens * onehots(
-            (ikx, iky, ikz, ikx', iky', ikz'),
-            (ikx_val_1, iky_val_1, ikz_val_1, ikx_val_3, iky_val_3, ikz_val_3)
+            (ikμ1, ikμ2, ikμ3, ikμ1', ikμ2', ikμ3'),
+            (ikμ1_val_1, ikμ2_val_1, ikμ3_val_1, ikμ1_val_3, ikμ2_val_3, ikμ3_val_3)
         )
 
         for ikr_val_2 in eachval(ikr)

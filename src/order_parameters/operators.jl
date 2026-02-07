@@ -5,7 +5,7 @@ struct OperatorOrderParameter <: OrderParameter
 end
 
 function (op::OperatorOrderParameter)(problem::HFProblem, ρ::ITensor)
-    @unpack ikx, iky, ikz, iorbs = problem.settings
+    @unpack iorbs, = problem.settings
     iorbs_p = map(prime, iorbs)
 
     # Need to swap indices so it behaves like a matrix-product-trace

@@ -5,7 +5,7 @@ using BandHartreeFock.Utils
 # Create grids in momentum space
 N_kx, N_ky, N_kz = 8, 1, 1
 kx_rad, ky_rad, kz_rad = π/1, 0.0, 0.0
-momentum_grid = construct_uniform_grid((N_kx, N_ky, N_kz), kx_rad, ky_rad, kz_rad)
+momentum_grid = construct_rectangular_grid((N_kx, N_ky, N_kz), kx_rad, ky_rad, kz_rad)
 
 # No spin index, so only one state per k
 N_orb = 1
@@ -47,10 +47,10 @@ function constructHamiltonian(settings::ProblemSettings)
     iorb, = iorbs
     @unpack t, = params
 
-    kx_grid, = get_momentum_gridpoints(momentum_grid)
-
     result = ITensor(ComplexF64, ikx, iky, ikz, iorb, iorb')
-    for (ikx_val, kx) in enumerate(kx_grid)
+    for (ik_vals, k) in get_momentum_gridpoints(momentum_grid)
+        ikx_val = ik_vals[1]
+        kx = k[1]
         result += -2 * t * cos(kx) *
             onehot(ikx => ikx_val) *
             onehot(iky => 1) *

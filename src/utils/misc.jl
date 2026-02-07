@@ -27,34 +27,18 @@ function wrap_index(idx::Index, val::Int64)
     return mod1(val, dim(idx))
 end
 
-function get_momentum_gridpoints(momentum_grid::MG) where MG <: UniformGrid
-    kx_rad = momentum_grid.kx_rad
-    ky_rad = momentum_grid.ky_rad
-    kz_rad = momentum_grid.kz_rad
-    N_kx, N_ky, N_kz = momentum_grid.num_points
-    wrap_x, wrap_y, wrap_z = momentum_grid.wrap_edges
+function get_momentum_indices(grid::RectangularGrid)
+    return grid.indices
+end
 
-    if N_kx == 1
-        kx_grid = [0.0]
-    elseif wrap_x
-        kx_grid = range(-kx_rad, kx_rad - (2 * kx_rad) / N_kx, length=N_kx)
-    else
-        kx_grid = range(-kx_rad, kx_rad, length=N_kx)
-    end
-    if N_ky == 1
-        ky_grid = [0.0]
-    elseif wrap_y
-        ky_grid = range(-ky_rad, ky_rad - (2 * ky_rad) / N_ky, length=N_ky)
-    else
-        ky_grid = range(-ky_rad, ky_rad, length=N_ky)
-    end
-    if N_kz == 1
-        kz_grid = [0.0]
-    elseif wrap_z
-        kz_grid = range(-kz_rad, kz_rad - (2 * kz_rad) / N_kz, length=N_kz)
-    else
-        kz_grid = range(-kz_rad, kz_rad, length=N_kz)
-    end
+function get_momentum_indices(grid::CutoffGrid)
+    return (grid.index,)
+end
 
-    return kx_grid, ky_grid, kz_grid
+function get_momentum_gridpoints(grid::RectangularGrid)
+    return grid.grid_index_points, grid.grid_k_points
+end
+
+function get_momentum_gridpoints(grid::CutoffGrid)
+    return [(i,) for i in 1:dim(grid.index)], grid.grid_k_points
 end

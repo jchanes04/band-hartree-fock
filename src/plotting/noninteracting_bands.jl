@@ -3,6 +3,8 @@ using ..BandHartreeFock: memoize_field!
 # using .Utils: get_noninteracting_bands, get_noninteracting_spectrum_at_k, find_μ, n_F, get_momentum_gridpoints
 using .Utils
 
+# FIX LATER
+
 function plot_bands_along_slice(
     problem::HFProblem, k_slice::Vector{Tuple{Int64, Int64, Int64}};
     bands_plot_kwargs::NamedTuple=NamedTuple(),

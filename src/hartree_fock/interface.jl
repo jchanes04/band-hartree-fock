@@ -21,10 +21,10 @@ cache entry. If the key already exists in the cache, then cached results may be 
 of recomputing.
 
 # `ρ` Indices
-- `ikx`, `iky`, `ikz`: Crystal momentum
+- `ikμ1`, `ikμ2`, `ikμ3`: Crystal momentum
 - `iorbs...`: Problem-specified orbital indices
 
-`ρ` has indices `(ikx, iky, ikz, iorbs..., iorbs...')`
+`ρ` has indices `(ikμ1, ikμ2, ikμ3, iorbs..., iorbs...')`
 The two sets of orbital indices form the rows and columns of the density matrix at each ``k`` point.
 """
 function get_interacting_state end
@@ -40,17 +40,17 @@ cache entry. If the key already exists in the cache, then cached results may be 
 of recomputing. 
 
 # `energies` Indices
-- `ikx`, `iky`, `ikz`: Crystal momentum
+- `ikμ1`, `ikμ2`, `ikμ3`: Crystal momentum
 - `iband`: Internally created band index
 
-`energies` has indices `(ikx, iky, ikz, iband)`
+`energies` has indices `(ikμ1, ikμ2, ikμ3, iband)`
 
 # `wavefunctions` Indices
-- `ikx`, `iky`, `ikz`: Crystal momentum
+- `ikμ1`, `ikμ2`, `ikμ3`: Crystal momentum
 - `iband`: Internally created band index
 - `iorbs...`: Problem-specified orbital indices
 
-`wavefunctions` has indices `(ikx, iky, ikz, iband, iorbs...)`. The orbital indices represent the rows
+`wavefunctions` has indices `(ikμ1, ikμ2, ikμ3, iband, iorbs...)`. The orbital indices represent the rows
 and the band index represents the columns for the unitary transformation `U` from the computed
 band eigenbasis to the orbital basis at each ``k`` point.
 """

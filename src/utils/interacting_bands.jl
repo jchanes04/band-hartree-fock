@@ -3,20 +3,21 @@ using ..BandHartreeFock
 
 # TODO: implement gauge fixing
 function diagonalize_unfolded_hamiltonian(problem::HFProblem, H::ITensor)
-    @unpack ikx, iky, ikz, iorbs = problem.settings
+    @unpack momentum_indices, iorbs = problem.settings
+    ikμ1, ikμ2, ikμ3 = momentum_indices
 
     folding_tens = get_folding_tensor(problem)
     ikr, ifold = get_folding_indices(problem)
 
     iorbs_p = map(prime, iorbs)
 
-    D, P = eigen(H, (ikx, iky, ikz, iorbs...,), (ikx', iky', ikz', iorbs_p...,))
+    D, P = eigen(H, (ikμ1, ikμ2, ikμ3, iorbs...,), (ikμ1', ikμ2', ikμ3', iorbs_p...,))
     ilink = commonind(D, P)
 
     # Insert this k's data into the big tensors
     one_index_D = ITensor(store(D).data, ilink)
 
-    eigenwavefunctions = replaceinds(P, (ikx', iky', ikz', iorbs_p...), (ikx, iky, ikz, iorbs...))
+    eigenwavefunctions = replaceinds(P, (ikμ1', ikμ2', ikμ3', iorbs_p...), (ikμ1, ikμ2, ikμ3, iorbs...))
     folded_wavefunctions = eigenwavefunctions * folding_tens
 
     norm2_tens = real.(abs.(folded_wavefunctions))

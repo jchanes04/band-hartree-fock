@@ -5,7 +5,8 @@ function get_interacting_state(problem::HFProblem{P}, solver_settings::SolverSet
     state = memoize_dict!(problem.cache, :interacting_state, solver_settings.key) do 
         energies, wv = get_interacting_bands(problem, solver_settings)
         @unpack filling_frac, μ = solver_settings.method
-        @unpack iorbs, ikx, iky, ikz = problem.settings
+        @unpack momentum_indices, iorbs = problem.settings
+        ikμ1, ikμ2, ikμ3 = momentum_indices
 
         # Enforce that exactly one of filling_frac or μ is specified
         if (filling_frac === nothing) == (μ === nothing)
@@ -15,7 +16,7 @@ function get_interacting_state(problem::HFProblem{P}, solver_settings::SolverSet
 
         if μ === nothing
             states_per_k = prod(dim, values(iorbs))
-            num_filled_states = filling_frac * dim(ikx) * dim(iky) * dim(ikz) * states_per_k
+            num_filled_states = filling_frac * dim(ikμ1) * dim(ikμ2) * dim(ikμ3) * states_per_k
             μ = find_μ(energies, num_filled_states, T=0.001)
         end
 
@@ -47,32 +48,33 @@ end
 
 function get_interacting_bands(problem::HFProblem{P, HT, MS}, solver_settings::SolverSettings) where {P <: CentralPotential, HT <: HartreeTreatment, MS <: FoldedMomentum}
     bands = memoize_dict!(problem.cache, :interacting_bands, solver_settings.key) do
-        @unpack ikx, iky, ikz = problem.settings
+        @unpack momentum_indices, = problem.settings
+        ikμ1, ikμ2, ikμ3 = momentum_indices
 
         ρ = get_interacting_state(problem, solver_settings)
 		F_tens = compute_fock_tensor(problem, ρ)
         H_tens = compute_hartree_tensor(problem, ρ)
 
-        hamiltonian_relabled = replaceinds(problem.hamiltonian, (ikx, iky, ikz), (ikx'', iky'', ikz''))
+        hamiltonian_relabled = replaceinds(problem.hamiltonian, (ikμ1, ikμ2, ikμ3), (ikμ1'', ikμ2'', ikμ3''))
 
         diagonalize_k_tens = ITensor(
-            ikx, iky, ikz,
-            ikx', iky', ikz',
-            ikx'', iky'', ikz''
+            ikμ1, ikμ2, ikμ3,
+            ikμ1', ikμ2', ikμ3',
+            ikμ1'', ikμ2'', ikμ3''
         )
-        for ikx_val in eachval(ikx),
-            iky_val in eachval(iky),
-            ikz_val in eachval(ikz)
+        for ikμ1_val in eachval(ikμ1),
+            ikμ2_val in eachval(ikμ2),
+            ikμ3_val in eachval(ikμ3)
             diagonalize_k_tens += onehots(
                 (
-                    ikx, iky, ikz,
-                    ikx', iky', ikz',
-                    ikx'', iky'', ikz''
+                    ikμ1, ikμ2, ikμ3,
+                    ikμ1', ikμ2', ikμ3',
+                    ikμ1'', ikμ2'', ikμ3''
                 ),
                 (
-                    ikx_val, iky_val, ikz_val,
-                    ikx_val, iky_val, ikz_val,
-                    ikx_val, iky_val, ikz_val
+                    ikμ1_val, ikμ2_val, ikμ3_val,
+                    ikμ1_val, ikμ2_val, ikμ3_val,
+                    ikμ1_val, ikμ2_val, ikμ3_val
                 )
             )
         end

@@ -12,14 +12,14 @@ function wrap_to_BZ(settings::ProblemSettings, k::NTuple{3, Float64})
 end
 
 function compute_RBZ_unfolding(problem::HFProblem{P, HT, MS}) where {P <: AbstractPotential, HT <: HartreeTreatment, MS <: UniformMomentum}
-    @unpack ikx, iky, ikz, momentum_grid, = problem.settings
+    @unpack momentum_indices, momentum_grid, = problem.settings
+    ikμ1, ikμ2, ikμ3 = momentum_indices
 
-    kx_grid, ky_grid, kz_grid = get_momentum_gridpoints(momentum_grid)
-    RBZ_points = [Iterators.product(kx_grid, ky_grid, kz_grid)...]
+    index_points, k_points = get_momentum_gridpoints(momentum_grid)
 
     folding_map = Dict([
-        (ikx_val, iky_val, ikz_val) => (i, 1)
-        for (i, (ikx_val, iky_val, ikz_val)) in enumerate(Iterators.product(eachval(ikx), eachval(iky), eachval(ikz)))
+        p => (i, 1)
+        for (i, p) in enumerate(index_points)
     ]...)
     unfolding_map = Dict([
         v => k
@@ -30,8 +30,8 @@ function compute_RBZ_unfolding(problem::HFProblem{P, HT, MS}) where {P <: Abstra
     k_index = Index(length(RBZ_points), "k_reduced")
 
     combiner_tens = sum(
-        onehots((ikx, iky, ikz, k_index, folding_index), (ikx_val, iky_val, ikz_val, ik_val, ipb_val))
-        for ((ikx_val, iky_val, ikz_val), (ik_val, ipb_val)) in folding_map
+        onehots((ikμ1, ikμ2, ikμ3, k_index, folding_index), (p..., ik_val, ipb_val))
+        for (p, (ik_val, ipb_val)) in folding_map
     )
 
     # Only folding index corresponds to {m_i} = {0}, so trivially always satisfies
@@ -44,7 +44,7 @@ function compute_RBZ_unfolding(problem::HFProblem{P, HT, MS}) where {P <: Abstra
     return MomentumFolding(
         folding_map=folding_map,
         unfolding_map=unfolding_map,
-        RBZ_points=RBZ_points,
+        RBZ_points=k_points,
         folding_index=folding_index,
         k_index=k_index,
         combiner_tens=combiner_tens,
@@ -54,11 +54,12 @@ end
 
 function compute_RBZ_unfolding(problem::HFProblem{P, HT, MS}) where {P <: AbstractPotential, HT <: HartreeTreatment, MS <: FoldedMomentum}
     @unpack momentum_structure, = problem
-    @unpack ikx, iky, ikz, momentum_grid, = problem.settings
+    @unpack momentum_indices, momentum_grid, = problem.settings
+    ikμ1, ikμ2, ikμ3 = momentum_indices
 
     println("Starting folding...")
 
-    kx_grid, ky_grid, kz_grid = get_momentum_gridpoints(momentum_grid)
+    index_points, k_points = get_momentum_gridpoints(momentum_grid)
 
     Q_vectors = momentum_structure.Qs
     truncation_limit = momentum_structure.truncation_limit
@@ -81,9 +82,8 @@ function compute_RBZ_unfolding(problem::HFProblem{P, HT, MS}) where {P <: Abstra
     unfolding_map = Dict{Tuple{Int, Int}, NTuple{3, Int}}()
 
     m_combs = [Iterators.product([-truncation_limit:truncation_limit for _ in Q_vectors]...)...]
-    for (ikx_val, kx) in enumerate(kx_grid),
-        (iky_val, ky) in enumerate(ky_grid),
-        (ikz_val, kz) in enumerate(kz_grid)
+    for (ik_vals, k) in get_momentum_gridpoints(momentum_grid)
+        kx, ky, kz = k
         # Compute orbit modulo folding, check if new RBZ point,
         # if new then add to RBZ.
         # Then add to folding maps with correct RBZ index and pseudoband.
@@ -96,10 +96,10 @@ function compute_RBZ_unfolding(problem::HFProblem{P, HT, MS}) where {P <: Abstra
             orbit[i] = wrap_to_BZ(problem.settings, k_point)
         end
 
-        matching_RBZ_idx = findfirst(rk -> any(k -> all(isapprox.(rk, k)), orbit), RBZ_points)
+        matching_RBZ_idx = findfirst(rk -> any(ok -> all(isapprox.(rk, ok)), orbit), RBZ_points)
 
         if matching_RBZ_idx === nothing
-            orbit_norms = map(k -> norm(k), orbit)
+            orbit_norms = map(ok -> norm(ok), orbit)
             _, min_norm_idx = findmin(orbit_norms)
 
             m_vals = m_combs[min_norm_idx]
@@ -109,7 +109,7 @@ function compute_RBZ_unfolding(problem::HFProblem{P, HT, MS}) where {P <: Abstra
             push!(RBZ_coupling_counts, 1)
             matching_RBZ_idx = length(RBZ_points)
         else
-            m_comb_idx = findfirst(k -> all(isapprox.(RBZ_points[matching_RBZ_idx], k)), orbit)
+            m_comb_idx = findfirst(ok -> all(isapprox.(RBZ_points[matching_RBZ_idx], ok)), orbit)
             if m_comb_idx === nothing
                 throw(ErrorException("Inconsistent equivalence during folding"))
             end
@@ -128,16 +128,16 @@ function compute_RBZ_unfolding(problem::HFProblem{P, HT, MS}) where {P <: Abstra
             pseudoband_idx = max_pseudoband_index
         end
 
-        folding_map[(ikx_val, iky_val, ikz_val)] = (matching_RBZ_idx, pseudoband_idx)
-        unfolding_map[(matching_RBZ_idx, pseudoband_idx)] = (ikx_val, iky_val, ikz_val)
+        folding_map[ik_vals] = (matching_RBZ_idx, pseudoband_idx)
+        unfolding_map[(matching_RBZ_idx, pseudoband_idx)] = ik_vals
     end
 
     folding_index = Index(length(m_pseudoband_map), "pseudoband")
     k_index = Index(length(RBZ_points), "k_reduced")
 
     combiner_tens = sum(
-        onehots((ikx, iky, ikz, k_index, folding_index), (ikx_val, iky_val, ikz_val, ik_val, ipb_val))
-        for ((ikx_val, iky_val, ikz_val), (ik_val, ipb_val)) in folding_map
+        onehots((ikx, iky, ikz, k_index, folding_index), (p..., ik_val, ipb_val))
+        for (p, (ik_val, ipb_val)) in folding_map
     )
 
     momentum_conservation_tens = ITensor(folding_index, folding_index', folding_index'', folding_index''')

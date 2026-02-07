@@ -11,6 +11,16 @@ include("plotting/Plotting.jl")
 include("analysis/Analysis.jl")
 # include("hartreeFock.jl")
 
-export ProblemSettings, HFProblem, CentralPotential, NoPotential, NoHartree, FullHartree, UniformMomentum, FoldedMomentum
+export
+    ProblemSettings,
+    HFProblem,
+    CentralPotential,
+    NoPotential,
+    NoHartree,
+    FullHartree,
+    UniformMomentum,
+    FoldedMomentum,
+    ContinuumDomain,
+    LatticeBZ
 
 end # module

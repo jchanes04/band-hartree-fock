@@ -1,13 +1,28 @@
-using Parameters, ITensors
+using Parameters, ITensors, StaticArrays
 
-abstract type MomentumGrid end
+abstract type MomentumDomain end
+abstract type MomentumGrid{MD} end
 
-struct UniformGrid <: MomentumGrid
-    num_points::Tuple{Int64, Int64, Int64}
-    kx_rad::Float64
-    ky_rad::Float64
-    kz_rad::Float64
-    wrap_edges::Tuple{Bool, Bool, Bool}
+struct LatticeBZ <: MomentumDomain
+    reciprocal_basis::NTuple{3, NTuple{3, Float64}}
+end
+
+struct ContinuumDomain <: MomentumDomain end
+
+struct RectangularGrid{MD, dim} <: MomentumGrid{MD} where dim <: Int
+    domain::MD
+    dimension::dim
+    indices::NTuple{dim, Index}
+    grid_k_points::Vector{SVector{dim, Float64}}
+    grid_index_points::Vector{SVector{dim, Int}}
+end
+
+struct CutoffGrid{MD, dim} <: MomentumGrid{MD} where {MD <: ContinuumDomain, dim <: Int}
+    domain::MD
+    cutoff::Float64
+    dimension::dim
+    index::Index
+    grid_k_points::Vector{SVector{dim, Float64}}
 end
 
 """
@@ -16,7 +31,7 @@ Settings for a specific problem instance, including relevant indices, grids, and
 This struct has been defined to use keyword arguments in the constructor.
 
 # Fields
-- `ikx, iky, ikz::Index`: Momentum indices
+- `momentum_indices::NTuple{3, Index}`: Momentum indices
 - `iorbs::NamedTuple`: Named tuple of orbital indices (all indices other than momentum)
 - `momentum_grid::MomentumGrid`: Mapping from index values to physical momenta. 
 - `reciprocal_basis::NTuple{3, NTuple{3, Float64}}`: List of reciprocal lattice basis vectors
@@ -24,13 +39,9 @@ This struct has been defined to use keyword arguments in the constructor.
     inside user-created functions.
 """
 @with_kw struct ProblemSettings{MG <: MomentumGrid, PP}
-    ikx::Index
-    iky::Index
-    ikz::Index
     iorbs::NamedTuple{<:Any, <:Tuple{Vararg{Index}}}
 
     momentum_grid::MG
-    reciprocal_basis::NTuple{3, NTuple{3, Float64}}
 
     params::PP
 end
@@ -38,7 +49,7 @@ end
 @with_kw struct MomentumFolding
     folding_map::Dict{NTuple{3, Int}, Tuple{Int, Int}}
     unfolding_map::Dict{Tuple{Int, Int}, NTuple{3, Int}}
-    RBZ_points::Array{NTuple{3, Float64}}
+    RBZ_points::Array{SVector{3, Float64}}
     folding_index::Index
     k_index::Index
     combiner_tens::ITensor
@@ -55,22 +66,25 @@ Base.@kwdef mutable struct HFCache
     interacting_state::Dict{Symbol, ITensor} = Dict()
 end
 
-abstract type AbstractPotential end
+abstract type AbstractInteraction end
 
-struct NoPotential <: AbstractPotential end
+struct NoInteraction <: AbstractInteraction end
+
+abstract type ContinuumInteraction <: AbstractInteraction end
+abstract type LatticeInteraction <: AbstractInteraction end
 
 """
-Data for a central/momentum-conserving potential interaction.
+Data for a central/momentum-conserving interaction.
 
 This struct should generally not be constructed directly in user-side code.
-Instead, use the [`construct_central_potential`](@ref BandHartreeFock.Utils.construct_central_potential) function to create the potential.
+Instead, use the [`construct_central_interaction`](@ref BandHartreeFock.Utils.construct_central_interaction) function to create the interaction.
 """
-struct CentralPotential <: AbstractPotential
+struct CentralContinuumInteraction <: ContinuumInteraction
     ft_potential::Function
     tensor::ITensor
 end
 
-struct GeneralPotential <: AbstractPotential
+struct GeneralInteraction <: AbstractInteraction
     tensor::ITensor
 end
 
@@ -102,7 +116,7 @@ abstract type MomentumStructure end
 struct UniformMomentum <: MomentumStructure end
 
 @with_kw struct FoldedMomentum{N} <: MomentumStructure
-    Qs::NTuple{N, Tuple{Float64, Float64, Float64}}
+    Qs::NTuple{N, SVector{3, Float64}}
     truncation_limit = 2
 end
 
@@ -111,7 +125,7 @@ Specifications for a physical Hartree-Fock problem, created by the user
 
 # Fields
 - `hamiltonian::ITensor`: The base noninteracting Hamiltonian for the problem
-- `interaction::AbstractPotential`: Data for a specific type of interaction potential
+- `interaction::AbstractInteraction`: Data for a specific type of interaction potential
 - `hartree_treatment::HartreeTreatment`: How to treat the Hartree term in computation.
     Many common problems have significant simplification or cancellation of this term,
     so a correct choice can significantly speed up computation or, in some cases,
@@ -119,13 +133,13 @@ Specifications for a physical Hartree-Fock problem, created by the user
 - `settings::ProblemSettings`: Settings for the specific problem instance
 
 # `hamiltonian` indices
-- `ikx`, `iky`, `ikz`: Crystal momentum
+- `ikμ1`, `ikμ2`, `ikμ2`: Crystal momentum
 - `iorbs...`: Problem-specified orbital indices
 
-`hamiltonian` has indices `(ikx, iky, ikz, iorbs..., iorbs...')`
+`hamiltonian` has indices `(ikμ1, ikμ2, ikμ3, iorbs..., iorbs...')`
 The two sets of orbital indices form the rows and columns of the Hamiltonian matrix at each ``k`` point.
 """
-Base.@kwdef struct HFProblem{P <: AbstractPotential, HT <: HartreeTreatment, MS <: MomentumStructure, PS <: ProblemSettings}
+Base.@kwdef struct HFProblem{P <: AbstractInteraction, HT <: HartreeTreatment, MS <: MomentumStructure, PS <: ProblemSettings}
     hamiltonian::ITensor
     interaction::P
     hartree_treatment::HT

@@ -1,13 +1,66 @@
+using StaticArrays
 using ..BandHartreeFock
 
-function construct_uniform_grid(
-    num_points::Tuple{Int64, Int64, Int64}, kx_rad::Float64, ky_rad::Float64, kz_rad::Float64;
-    wrap_edges::Tuple{Bool, Bool, Bool} = (false, false, false)
-)
-    return UniformGrid(
-        num_points, kx_rad, ky_rad, kz_rad,
-        wrap_edges
-    )
+function construct_rectangular_grid(
+    domain::MD, dimension::dim, num_points::NTuple{dim, Int};
+    k_rads::Union{NTuple{dim, Float64}, Nothing}, grid_basis::Union{NTuple{dim, SVector{dim, Float64}}, Nothing}
+) where {dim <: Int, MD <: MomentumDomain}
+    if domain isa ContinuumDomain && grid_basis === nothing
+        throw(ErrorException("Continuum domain rectangular grids require a grid basis since the Brillouin zone is not defined"))
+    end
+
+    indices = Tuple(Index(n, "ikμ$i") for (i, n) in enumerate(num_points))
+
+    # If grid basis is defined, use that
+    # If no grid basis is defined and problem is lattice,
+    # then use multiples of reciprocal basis for grid basis
+    # Determine size of grid basis by defaulting to full BZ
+    # but using k_rads if defined
+    if grid_basis === nothing
+        if domain isa LatticeBZ && k_rads === nothing
+            new_grid_basis = map(x -> x[1] ./ x[2], zip(domain.reciprocal_basis, num_points))
+        elseif domain isa LatticeBZ
+            normalized_reciprocal_basis = map(x -> x ./ norm(x), domain.reciprocal_basis)
+            new_grid_basis = map(x -> 2 .* x[1] .* x[2] ./ (x[3] - 1), zip(normalized_reciprocal_basis, k_rads, num_points))
+        end
+    else
+        new_grid_basis = grid_basis
+    end
+
+    npts = reduce(*, num_points)
+    index_points = Vector{NTuple{dim,Int}}(undef, npts)
+    k_points = Vector{SVector{dim,Float64}}(undef, npts)
+
+    idx = 1
+    for p in Iterators.product([1:N for N in num_points]...)
+        # Store index tuple
+        index_points[idx] = p
+        k_points[idx] = mapreduce(x -> (x[1] - x[2]/2 - 1) .* x[3], sum, zip(p, num_points, new_grid_basis))
+
+        idx += 1
+    end
+
+    return RectangularGrid(domain, dimension, indices, k_points, index_points)
+end
+
+function construct_cutoff_grid(domain::MD, dimension::dim, cutoff::Float64, num_points::Int) where MD <: ContinuumDomain
+    index = Index(num_points, "ik")
+    
+    k_points = Vector{SVector{dim,Float64}}(undef, num_points)
+
+    throw(ErrorException("Not implemented yet"))
+
+    if dimension == 1
+
+    elseif dimension == 2
+
+    elseif dimension == 3
+
+    else
+        throw(ErrorException("Grid construction only defined for 1, 2, or 3 dimensions"))
+    end
+
+    return CutoffGrid(domain, cutoff, dimension, index, k_points)
 end
 
 function construct_folded_structure(Q_vectors::NTuple{N, Tuple{Float64, Float64, Float64}}) where N

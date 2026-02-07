@@ -1,5 +1,7 @@
 using ITensors, Parameters
 
+# FIX LATER
+
 function get_plane_scatterpoints(fixed_index::Pair{Index{Int64}, Int64}, settings::ProblemSettings)
     @unpack ikx, iky, ikz, momentum_grid = settings
     fixed_axis, fixed_index_val = fixed_index

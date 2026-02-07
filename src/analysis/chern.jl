@@ -31,20 +31,22 @@ end
 function compute_chern_number(problem::HFProblem{P, HT, MS, PS}, bands::BandSelection) where
     {P <: AbstractPotential, HT <: HartreeTreatment, MS <: UniformMomentum, PS <: ProblemSettings{MG}} where
     {MG <: UniformGrid}
-    @unpack ikx, iky, ikz = problem.settings
+    @unpack momentum_indices, = problem.settings
+    ikμ1, ikμ2, ikμ3 = momentum_indices
     
-    if dim(ikx) == 1
-        ik0 = ikx
-        ik1 = iky
-        ik2 = ikz
-    elseif dim(iky) == 1
-        ik0 = iky
-        ik1 = ikx
-        ik2 = ikz
-    elseif dim(ikz) == 1
-        ik0 = ikz
-        ik1 = ikx
-        ik2 = iky
+    # Pick which indices ik1, ik2 serve as 2D indices and which index ik0 is excluded
+    if dim(ikμ1) == 1
+        ik0 = ikμ1
+        ik1 = ikμ2
+        ik2 = ikμ3
+    elseif dim(ikμ2) == 1
+        ik0 = ikμ2
+        ik1 = ikμ1
+        ik2 = ikμ3
+    elseif dim(ikμ3) == 1
+        ik0 = ikμ3
+        ik1 = ikμ1
+        ik2 = ikμ2
     else
         throw(ErrorException("Chern number computation is only implemented for 2D systems. Exactly one of the momentum indices must have only one possible value."))
     end
@@ -53,7 +55,7 @@ function compute_chern_number(problem::HFProblem{P, HT, MS, PS}, bands::BandSele
     ibandm = Index(length(band_indices), "multiplet")
 
     energies, wavefunctions = get_noninteracting_bands(problem)
-    iband = uniqueind(energies, (ikx, iky, ikz))
+    iband = uniqueind(energies, (ikμ1, ikμ2, ikμ3))
     
     projector_tens = mapreduce(x -> onehot(ibandm => x[1]) * onehot(iband => x[2]), +, enumerate(band_indices))
     # Keep only bands in the currently considered multiplet
