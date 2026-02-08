@@ -14,8 +14,8 @@ include("analysis/Analysis.jl")
 export
     ProblemSettings,
     HFProblem,
-    CentralPotential,
-    NoPotential,
+    CentralInteraction,
+    NoInteraction,
     NoHartree,
     FullHartree,
     UniformMomentum,

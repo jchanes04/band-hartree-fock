@@ -14,7 +14,7 @@ function main()
     println("Hamiltonian constructed!")
 
     V = create_potential_function(settings)
-    interaction = construct_central_potential(V, settings)
+    interaction = construct_central_interaction(V, settings)
 
     problem = HFProblem(
         hamiltonian = H0,

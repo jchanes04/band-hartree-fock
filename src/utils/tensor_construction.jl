@@ -1,5 +1,6 @@
 using ITensors, Parameters
 using ..BandHartreeFock
+using ..BandHartreeFock: CentralInteraction
 
 function construct_density_matrix_tensor(problem::HFProblem, wavefunctions::ITensor, mixings::ITensor)
     @unpack momentum_indices, iorbs = problem.settings
@@ -99,7 +100,7 @@ end
 
 # FIX LATER
 # TODO: evaluate whether this is necessary?
-function construct_central_potential(ft_potential::Function, settings::ProblemSettings)
+function construct_central_interaction(ft_potential::Function, settings::ProblemSettings)
     @unpack momentum_indices, momentum_grid = settings
     ikμ1, ikμ2, ikμ3 = momentum_indices
     N1, N2, N3 = dim(ikμ1), dim(ikμ2), dim(ikμ3)
@@ -121,13 +122,14 @@ function construct_central_potential(ft_potential::Function, settings::ProblemSe
         ikμ1', ikμ2', ikμ3'
     )
 
-    return CentralPotential(
+    return CentralInteraction(
         ft_potential,
         momentum_transfer_tensor
     )
 end
 
-function compute_fock_tensor(problem::HFProblem{P, HT, MS}, ρ_tens::ITensor) where {P <: CentralPotential, HT <: HartreeTreatment, MS <: FoldedMomentum}
+function compute_fock_tensor(problem::HFProblem{D, MG, P, HT, MS}, ρ_tens::ITensor) where
+    {D, MG <: MomentumGrid, P <: CentralInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
     @unpack momentum_indices, momentum_grid, iorbs, = problem.settings
     ikμ1, ikμ2, ikμ3 = momentum_indices
     
@@ -188,26 +190,30 @@ function compute_fock_tensor(problem::HFProblem{P, HT, MS}, ρ_tens::ITensor) wh
     return result
 end
 
-function compute_hartree_tensor(problem::HFProblem{P, HT}, ρ_tens::ITensor) where {P, HT <: NoHartree}
+function compute_hartree_tensor(problem::HFProblem{D, MG, P, HT}, ρ_tens::ITensor) where
+    {D, MG <: MomentumGrid, P, HT <: NoHartree}
     # Return empty tensor
     return ITensor(inds(ρ_tens)...)
 end
 
 # Central potential implies Hartree term is diagonal in momentum
 # and proportional to V(q = 0), which is zero under a neutral background
-function compute_hartree_tensor(problem::HFProblem{P, HT}, ρ_tens::ITensor) where {P <: CentralPotential, HT <: NeutralizingBackground}
+function compute_hartree_tensor(problem::HFProblem{D, MG, P, HT}, ρ_tens::ITensor) where
+    {D, MG <: MomentumGrid, P <: CentralInteraction, HT <: NeutralizingBackground}
     # Return empty tensor
     return ITensor(inds(ρ_tens)...)
 end
 
-function compute_n_tens(problem::HFProblem{P, HT, MS}, ρ_tens::ITensor) where {P <: CentralPotential, HT <: FullHartree, MS <: FoldedMomentum}
+function compute_n_tens(problem::HFProblem{D, MG, P, HT, MS}, ρ_tens::ITensor) where
+    {D, MG <: MomentumGrid, P <: CentralInteraction, HT <: FullHartree, MS <: FoldedMomentum}
     @unpack iorbs, = problem.settings
 
     ρ_orb_traced = ρ_tens * mapreduce(i -> delta(i, prime(i)), *, values(iorbs))
     return ρ_orb_traced
 end
 
-function compute_hartree_tensor(problem::HFProblem{P, HT, MS}, ρ_tens::ITensor) where {P <: CentralPotential, HT <: FullHartree, MS <: FoldedMomentum}
+function compute_hartree_tensor(problem::HFProblem{D, MG, P, HT, MS}, ρ_tens::ITensor) where
+    {D, MG <: MomentumGrid, P <: CentralInteraction, HT <: FullHartree, MS <: FoldedMomentum}
     @unpack momentum_indices, momentum_grid, iorbs, = problem.settings
     ikμ1, ikμ2, ikμ3 = momentum_indices
     

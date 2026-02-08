@@ -1,13 +1,13 @@
 using Plots, ITensors, Parameters
 using ..BandHartreeFock
-using ..BandHartreeFock: memoize_field!, AbstractPotential, HartreeTreatment, UniformMomentum, FoldedMomentum
+using ..BandHartreeFock: memoize_field!, AbstractInteraction, HartreeTreatment, UniformMomentum, FoldedMomentum, MomentumGrid
 using .Utils: get_noninteracting_bands, get_noninteracting_spectrum_at_k, find_μ, n_F
 using .HartreeFock: SolverSettings, get_interacting_bands
 
 function plot_bands_along_slice(
-    problem::HFProblem{P, HT, MS}, solver_settings::SolverSettings, k_slice::Vector{Tuple{Int64, Int64, Int64}};
+    problem::HFProblem{D, MG, P, HT, MS}, solver_settings::SolverSettings, k_slice::Vector{Tuple{Int64, Int64, Int64}};
     bands_plot_kwargs::NamedTuple=NamedTuple()
-) where {P <: AbstractPotential, HT <: HartreeTreatment, MS <: UniformMomentum}
+) where {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_indices, = problem.settings
     ikμ1, ikμ2, ikμ3
     
@@ -39,9 +39,9 @@ function plot_bands_along_slice(
 end
 
 function plot_bands_along_slice(
-    problem::HFProblem{P, HT, MS}, solver_settings::SolverSettings, k_slice::Vector{Tuple{Int64, Int64, Int64}};
+    problem::HFProblem{D, MG, P, HT, MS}, solver_settings::SolverSettings, k_slice::Vector{Tuple{Int64, Int64, Int64}};
     bands_plot_kwargs::NamedTuple=NamedTuple()
-) where {P <: AbstractPotential, HT <: HartreeTreatment, MS <: FoldedMomentum}
+) where {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
     throw(ErrorException("Folded plots not implemented yet"))
 end
 

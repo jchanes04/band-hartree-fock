@@ -1,7 +1,8 @@
-using ..BandHartreeFock: HFProblem, memoize_dict!, NoPotential
+using ..BandHartreeFock: HFProblem, memoize_dict!, NoInteraction
 using .Utils: get_noninteracting_bands
 
-function get_interacting_state(problem::HFProblem{P}, solver_settings::SolverSettings) where P <: NoPotential
+function get_interacting_state(problem::HFProblem{D, MG, P}, solver_settings::SolverSettings) where
+    {D, MG <: MomentumGrid{D}, P <: NoInteraction}
     state = memoize_dict!(problem.cache, :interacting_state, solver_settings.key) do 
         energies, wv = get_interacting_bands(problem, solver_settings)
         @unpack filling_frac, μ = solver_settings.method
@@ -38,7 +39,8 @@ function get_interacting_state(problem::HFProblem, solver_settings::SolverSettin
     return state
 end
 
-function get_interacting_bands(problem::HFProblem{P}, solver_settings::SolverSettings) where P <: NoPotential
+function get_interacting_bands(problem::HFProblem{D, MG, P}, solver_settings::SolverSettings) where
+    {D, MG <: MomentumGrid{D}, P <: NoInteraction}
     bands = memoize_dict!(problem.cache, :interacting_bands, solver_settings.key) do 
         bands = get_noninteracting_bands(problem)
         return bands
@@ -46,7 +48,8 @@ function get_interacting_bands(problem::HFProblem{P}, solver_settings::SolverSet
     return bands
 end
 
-function get_interacting_bands(problem::HFProblem{P, HT, MS}, solver_settings::SolverSettings) where {P <: CentralPotential, HT <: HartreeTreatment, MS <: FoldedMomentum}
+function get_interacting_bands(problem::HFProblem{D, MG, P, HT, MS}, solver_settings::SolverSettings) where
+    {D, MG <: MomentumGrid{D}, P <: CentralInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
     bands = memoize_dict!(problem.cache, :interacting_bands, solver_settings.key) do
         @unpack momentum_indices, = problem.settings
         ikμ1, ikμ2, ikμ3 = momentum_indices

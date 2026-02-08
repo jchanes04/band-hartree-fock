@@ -1,10 +1,12 @@
 using StaticArrays
 using ..BandHartreeFock
+using ..BandHartreeFock: MomentumDomain, ContinuumDomain
 
 function construct_rectangular_grid(
-    domain::MD, dimension::dim, num_points::NTuple{dim, Int};
-    k_rads::Union{NTuple{dim, Float64}, Nothing}, grid_basis::Union{NTuple{dim, SVector{dim, Float64}}, Nothing}
-) where {dim <: Int, MD <: MomentumDomain}
+    domain::MD, num_points::NTuple{dim, Int};
+    k_rads::Union{NTuple{dim, Float64}, Nothing} = nothing,
+    grid_basis::Union{NTuple{dim, SVector{dim, Float64}}, Nothing} = nothing
+) where {dim, MD <: MomentumDomain}
     if domain isa ContinuumDomain && grid_basis === nothing
         throw(ErrorException("Continuum domain rectangular grids require a grid basis since the Brillouin zone is not defined"))
     end
@@ -23,8 +25,11 @@ function construct_rectangular_grid(
             normalized_reciprocal_basis = map(x -> x ./ norm(x), domain.reciprocal_basis)
             new_grid_basis = map(x -> 2 .* x[1] .* x[2] ./ (x[3] - 1), zip(normalized_reciprocal_basis, k_rads, num_points))
         end
-    else
+    elseif k_rads === nothing
         new_grid_basis = grid_basis
+    else
+        normalized_grid_basis = map(x -> x ./ norm(x), grid_basis)
+        new_grid_basis = map(x -> 2 .* x[1] .* x[2] ./ (x[3] - 1), zip(normalized_grid_basis, k_rads, num_points))
     end
 
     npts = reduce(*, num_points)
@@ -35,15 +40,15 @@ function construct_rectangular_grid(
     for p in Iterators.product([1:N for N in num_points]...)
         # Store index tuple
         index_points[idx] = p
-        k_points[idx] = mapreduce(x -> (x[1] - x[2]/2 - 1) .* x[3], sum, zip(p, num_points, new_grid_basis))
+        k_points[idx] = SVector{dim,Float64}(mapreduce(x -> (x[1] - x[2]/2 - 1) .* x[3], +, zip(p, num_points, new_grid_basis)))
 
         idx += 1
     end
 
-    return RectangularGrid(domain, dimension, indices, k_points, index_points)
+    return RectangularGrid(domain, indices, k_points, index_points)
 end
 
-function construct_cutoff_grid(domain::MD, dimension::dim, cutoff::Float64, num_points::Int) where MD <: ContinuumDomain
+function construct_cutoff_grid(domain::MD, dimension::Int, cutoff::Float64, num_points::Int) where {MD <: ContinuumDomain}
     index = Index(num_points, "ik")
     
     k_points = Vector{SVector{dim,Float64}}(undef, num_points)
@@ -60,7 +65,7 @@ function construct_cutoff_grid(domain::MD, dimension::dim, cutoff::Float64, num_
         throw(ErrorException("Grid construction only defined for 1, 2, or 3 dimensions"))
     end
 
-    return CutoffGrid(domain, cutoff, dimension, index, k_points)
+    return CutoffGrid(domain, cutoff, index, k_points)
 end
 
 function construct_folded_structure(Q_vectors::NTuple{N, Tuple{Float64, Float64, Float64}}) where N

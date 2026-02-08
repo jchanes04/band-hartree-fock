@@ -1,28 +1,26 @@
 using Parameters, ITensors, StaticArrays
 
-abstract type MomentumDomain end
-abstract type MomentumGrid{MD} end
+abstract type MomentumDomain{D} end
+abstract type MomentumGrid{D} end
 
-struct LatticeBZ <: MomentumDomain
-    reciprocal_basis::NTuple{3, NTuple{3, Float64}}
+struct LatticeBZ{D} <: MomentumDomain{D}
+    reciprocal_basis::NTuple{D, SVector{D, Float64}}
 end
 
 struct ContinuumDomain <: MomentumDomain end
 
-struct RectangularGrid{MD, dim} <: MomentumGrid{MD} where dim <: Int
+struct RectangularGrid{MD <: MomentumDomain, D} <: MomentumGrid{D}
     domain::MD
-    dimension::dim
-    indices::NTuple{dim, Index}
-    grid_k_points::Vector{SVector{dim, Float64}}
-    grid_index_points::Vector{SVector{dim, Int}}
+    indices::NTuple{D, Index}
+    grid_k_points::Vector{SVector{D, Float64}}
+    grid_index_points::Vector{NTuple{D, Int}}
 end
 
-struct CutoffGrid{MD, dim} <: MomentumGrid{MD} where {MD <: ContinuumDomain, dim <: Int}
-    domain::MD
+struct CutoffGrid{D} <: MomentumGrid{D}
+    domain::ContinuumDomain
     cutoff::Float64
-    dimension::dim
     index::Index
-    grid_k_points::Vector{SVector{dim, Float64}}
+    grid_k_points::Vector{SVector{D, Float64}}
 end
 
 """
@@ -38,13 +36,17 @@ This struct has been defined to use keyword arguments in the constructor.
 - `params`: User-created struct of parameters. Used for convenience in accessing parameters
     inside user-created functions.
 """
-@with_kw struct ProblemSettings{MG <: MomentumGrid, PP}
+struct ProblemSettings{D, MG <: MomentumGrid{D}, PP}
     iorbs::NamedTuple{<:Any, <:Tuple{Vararg{Index}}}
 
     momentum_grid::MG
 
     params::PP
 end
+
+ProblemSettings(; iorbs, momentum_grid::MG, params::PP) where
+    {D, MG <: MomentumGrid{D}, PP} =
+    ProblemSettings{D, MG, PP}(iorbs, momentum_grid, params)
 
 @with_kw struct MomentumFolding
     folding_map::Dict{NTuple{3, Int}, Tuple{Int, Int}}
@@ -56,22 +58,19 @@ end
     momentum_conservation_tens::ITensor
 end
 
-# Use @kwdef to support defaults without breaking tooling
-Base.@kwdef mutable struct HFCache
-    momentum_folding::Union{MomentumFolding, Nothing} = nothing
-    noninteracting_spectrum_at_k::Dict{NTuple{3, Int}, Vector{Float64}} = Dict()
-    noninteracting_bands::Union{Tuple{ITensor, ITensor}, Nothing} = nothing
-    interacting_spectrum_at_k::Dict{NTuple{3, Int}, Vector{Float64}} = Dict()
-    interacting_bands::Dict{Symbol, Tuple{ITensor, ITensor}} = Dict()
-    interacting_state::Dict{Symbol, ITensor} = Dict()
+# Use explicit constructor to support defaults without breaking tooling
+mutable struct HFCache{D}
+    momentum_folding::Union{MomentumFolding, Nothing}
+    noninteracting_spectrum_at_k::Dict{NTuple{D, Int}, Vector{Float64}}
+    noninteracting_bands::Union{Tuple{ITensor, ITensor}, Nothing}
+    interacting_spectrum_at_k::Dict{Symbol, Dict{NTuple{D, Int}, Vector{Float64}}}
+    interacting_bands::Dict{Symbol, Tuple{ITensor, ITensor}}
+    interacting_state::Dict{Symbol, ITensor}
 end
 
 abstract type AbstractInteraction end
 
 struct NoInteraction <: AbstractInteraction end
-
-abstract type ContinuumInteraction <: AbstractInteraction end
-abstract type LatticeInteraction <: AbstractInteraction end
 
 """
 Data for a central/momentum-conserving interaction.
@@ -79,7 +78,7 @@ Data for a central/momentum-conserving interaction.
 This struct should generally not be constructed directly in user-side code.
 Instead, use the [`construct_central_interaction`](@ref BandHartreeFock.Utils.construct_central_interaction) function to create the interaction.
 """
-struct CentralContinuumInteraction <: ContinuumInteraction
+struct CentralInteraction <: AbstractInteraction
     ft_potential::Function
     tensor::ITensor
 end
@@ -115,8 +114,8 @@ abstract type MomentumStructure end
 
 struct UniformMomentum <: MomentumStructure end
 
-@with_kw struct FoldedMomentum{N} <: MomentumStructure
-    Qs::NTuple{N, SVector{3, Float64}}
+@with_kw struct FoldedMomentum{N, D} <: MomentumStructure
+    Qs::NTuple{N, SVector{D, Float64}}
     truncation_limit = 2
 end
 
@@ -139,11 +138,45 @@ Specifications for a physical Hartree-Fock problem, created by the user
 `hamiltonian` has indices `(ikμ1, ikμ2, ikμ3, iorbs..., iorbs...')`
 The two sets of orbital indices form the rows and columns of the Hamiltonian matrix at each ``k`` point.
 """
-Base.@kwdef struct HFProblem{P <: AbstractInteraction, HT <: HartreeTreatment, MS <: MomentumStructure, PS <: ProblemSettings}
+struct HFProblem{
+    D,
+    MG <: MomentumGrid{D},
+    P  <: AbstractInteraction,
+    HT <: HartreeTreatment,
+    MS <: MomentumStructure
+}
     hamiltonian::ITensor
     interaction::P
     hartree_treatment::HT
     momentum_structure::MS
-    settings::PS
-    cache::HFCache = HFCache()
+    settings::ProblemSettings{D, MG}
+    cache::HFCache{D}
 end
+
+function HFProblem(;
+    hamiltonian::ITensor,
+    interaction::P,
+    hartree_treatment::HT,
+    momentum_structure::MS,
+    settings::ProblemSettings{D, MG, PP}
+) where {D, MG <: MomentumGrid{D}, P, HT, MS, PP}
+
+    cache = HFCache{D}(
+        nothing, # momentum_folding
+        Dict{NTuple{D, Int}, Vector{Float64}}(), # noninteracting_spectrum_at_k
+        nothing, # noninteracting_bands
+        Dict{Symbol, Dict{NTuple{D, Int}, Vector{Float64}}}(), # interacting_spectrum_at_k
+        Dict{Symbol, Tuple{ITensor, ITensor}}(), # interacting_bands
+        Dict{Symbol, ITensor}() # interacting_state
+    )
+
+    HFProblem{D, MG, P, HT, MS}(
+        hamiltonian,
+        interaction,
+        hartree_treatment,
+        momentum_structure,
+        settings,
+        cache
+    )
+end
+

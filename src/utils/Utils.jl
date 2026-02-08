@@ -1,7 +1,7 @@
 module Utils
 
 using ..BandHartreeFock
-using ..BandHartreeFock: ProblemSettings, NoHartree, NeutralizingBackground, FullHartree, AbstractPotential, RectangularGrid, HartreeTreatment, MomentumFolding, UniformMomentum, FoldedMomentum, HFProblem, CentralPotential
+using ..BandHartreeFock: ProblemSettings, NoHartree, NeutralizingBackground, FullHartree, AbstractInteraction, RectangularGrid, HartreeTreatment, MomentumFolding, UniformMomentum, FoldedMomentum, HFProblem, CentralInteraction
 
 include("interface.jl")
 
@@ -20,7 +20,7 @@ export get_noninteracting_spectrum_at_k,
     expected_filling,
     find_μ,
     onehots,
-    construct_central_potential,
+    construct_central_interaction,
     construct_density_matrix_tensor,
     construct_unfolded_density_matrix_tensor,
     compute_fock_tensor,
@@ -30,6 +30,7 @@ export get_noninteracting_spectrum_at_k,
     get_folding_tensor,
     get_folding_indices,
     get_momentum_gridpoints,
+    get_momentum_indices,
     unfold_HF_tensor
 
 end # module

@@ -1,12 +1,12 @@
 using ITensors, Parameters, Distances
 using ..BandHartreeFock
-using ..BandHartreeFock: AbstractPotential, HartreeTreatment, FoldedMomentum
+using ..BandHartreeFock: AbstractInteraction, HartreeTreatment, FoldedMomentum, MomentumGrid
 using .Utils
 
 function iterate_ρ_tens(
-    hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{P, HT, MS};
+    hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{D, MG, P, HT, MS};
     filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing
-) where {P <: AbstractPotential, HT <: HartreeTreatment, MS <: FoldedMomentum}
+) where {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
     @unpack momentum_indices, iorbs = problem.settings
     ikμ1, ikμ2, ikμ3 = momentum_indices
 

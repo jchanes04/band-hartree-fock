@@ -1,5 +1,6 @@
 using Parameters, LinearAlgebra, ITensors, Roots
 using ..BandHartreeFock
+using ..BandHartreeFock: CutoffGrid
 
 function n_F(E, μ, T)
     return 1.0 / (exp((E - μ)/T) + 1.0)
@@ -36,7 +37,7 @@ function get_momentum_indices(grid::CutoffGrid)
 end
 
 function get_momentum_gridpoints(grid::RectangularGrid)
-    return grid.grid_index_points, grid.grid_k_points
+    return zip(grid.grid_index_points, grid.grid_k_points)
 end
 
 function get_momentum_gridpoints(grid::CutoffGrid)

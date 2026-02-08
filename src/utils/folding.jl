@@ -1,5 +1,6 @@
 using Parameters, Statistics
 using ..BandHartreeFock
+using ..BandHartreeFock: AbstractInteraction, MomentumGrid
 
 function wrap_to_BZ(settings::ProblemSettings, k::NTuple{3, Float64})
     @unpack reciprocal_basis, = settings
@@ -11,7 +12,8 @@ function wrap_to_BZ(settings::ProblemSettings, k::NTuple{3, Float64})
     return Tuple(G_mat * coeffs_wrapped)
 end
 
-function compute_RBZ_unfolding(problem::HFProblem{P, HT, MS}) where {P <: AbstractPotential, HT <: HartreeTreatment, MS <: UniformMomentum}
+function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
+    {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_indices, momentum_grid, = problem.settings
     ikμ1, ikμ2, ikμ3 = momentum_indices
 
@@ -52,7 +54,8 @@ function compute_RBZ_unfolding(problem::HFProblem{P, HT, MS}) where {P <: Abstra
     )
 end
 
-function compute_RBZ_unfolding(problem::HFProblem{P, HT, MS}) where {P <: AbstractPotential, HT <: HartreeTreatment, MS <: FoldedMomentum}
+function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
+    {D, MG <: MomentumGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
     @unpack momentum_structure, = problem
     @unpack momentum_indices, momentum_grid, = problem.settings
     ikμ1, ikμ2, ikμ3 = momentum_indices
