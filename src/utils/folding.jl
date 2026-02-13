@@ -1,15 +1,15 @@
-using Parameters, Statistics
+using Parameters, Statistics, StaticArrays
 using ..BandHartreeFock
-using ..BandHartreeFock: AbstractInteraction, MomentumGrid
+using ..BandHartreeFock: AbstractInteraction, MomentumGrid, LatticeBZ
 
-function wrap_to_BZ(settings::ProblemSettings, k::NTuple{3, Float64})
-    @unpack reciprocal_basis, = settings
+function wrap_to_BZ(k::SVector{D, Float64}, momentum_domain::LatticeBZ{D}) where D
+    reciprocal_basis = momentum_domain.reciprocal_basis
 
     G_mat = hcat(map(collect, reciprocal_basis)...)
 
     coeffs = G_mat \ collect(k)
     coeffs_wrapped = coeffs .- round.(coeffs)
-    return Tuple(G_mat * coeffs_wrapped)
+    return SVector((G_mat * coeffs_wrapped)...)
 end
 
 function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where

@@ -31,6 +31,8 @@ export get_noninteracting_spectrum_at_k,
     get_folding_indices,
     get_momentum_gridpoints,
     get_momentum_indices,
-    unfold_HF_tensor
+    get_grid_basis,
+    unfold_HF_tensor,
+    wrap_to_BZ
 
 end # module

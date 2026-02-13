@@ -45,7 +45,8 @@ function construct_rectangular_grid(
         idx += 1
     end
 
-    return RectangularGrid(domain, indices, k_points, index_points)
+    wrap_edges = k_rads === nothing && domain isa LatticeBZ
+    return RectangularGrid(domain, indices, k_points, index_points, wrap_edges, Tuple(new_grid_basis))
 end
 
 function construct_cutoff_grid(domain::MD, dimension::Int, cutoff::Float64, num_points::Int) where {MD <: ContinuumDomain}

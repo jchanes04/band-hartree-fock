@@ -7,13 +7,15 @@ struct LatticeBZ{D} <: MomentumDomain{D}
     reciprocal_basis::NTuple{D, SVector{D, Float64}}
 end
 
-struct ContinuumDomain <: MomentumDomain end
+struct ContinuumDomain{D} <: MomentumDomain{D} end
 
 struct RectangularGrid{MD <: MomentumDomain, D} <: MomentumGrid{D}
     domain::MD
     indices::NTuple{D, Index}
     grid_k_points::Vector{SVector{D, Float64}}
     grid_index_points::Vector{NTuple{D, Int}}
+    wrap_edges::Bool
+    grid_basis::NTuple{D, SVector{D, Float64}}
 end
 
 struct CutoffGrid{D} <: MomentumGrid{D}
@@ -44,9 +46,7 @@ struct ProblemSettings{D, MG <: MomentumGrid{D}, PP}
     params::PP
 end
 
-ProblemSettings(; iorbs, momentum_grid::MG, params::PP) where
-    {D, MG <: MomentumGrid{D}, PP} =
-    ProblemSettings{D, MG, PP}(iorbs, momentum_grid, params)
+ProblemSettings(; iorbs, momentum_grid, params) = ProblemSettings(iorbs, momentum_grid, params)
 
 @with_kw struct MomentumFolding
     folding_map::Dict{NTuple{3, Int}, Tuple{Int, Int}}
@@ -158,8 +158,9 @@ function HFProblem(;
     interaction::P,
     hartree_treatment::HT,
     momentum_structure::MS,
-    settings::ProblemSettings{D, MG, PP}
-) where {D, MG <: MomentumGrid{D}, P, HT, MS, PP}
+    settings::ProblemSettings
+) where {P, HT, MS}
+    D  = typeof(settings).parameters[1]
 
     cache = HFCache{D}(
         nothing, # momentum_folding
@@ -170,7 +171,7 @@ function HFProblem(;
         Dict{Symbol, ITensor}() # interacting_state
     )
 
-    HFProblem{D, MG, P, HT, MS}(
+    HFProblem(
         hamiltonian,
         interaction,
         hartree_treatment,

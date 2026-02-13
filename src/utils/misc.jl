@@ -43,3 +43,7 @@ end
 function get_momentum_gridpoints(grid::CutoffGrid)
     return [(i,) for i in 1:dim(grid.index)], grid.grid_k_points
 end
+
+function get_grid_basis(grid::RectangularGrid)
+    return grid.grid_basis
+end
