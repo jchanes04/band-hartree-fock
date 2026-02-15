@@ -7,34 +7,33 @@ function iterate_ρ_tens(
     hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{D, MG, P, HT, MS};
     filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing
 ) where {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
-    @unpack momentum_indices, iorbs = problem.settings
-    ikμ1, ikμ2, ikμ3 = momentum_indices
+    @unpack momentum_grid, iorbs = problem.settings
+    momentum_indices = get_momentum_indices(momentum_grid)
+    momentum_indices_p = map(prime, momentum_indices)
+    momentum_indices_pp = map(prime, momentum_indices_p)
 
     unfolded_hartree = unfold_HF_tensor(problem, hartree_tens)
     unfolded_fock = unfold_HF_tensor(problem, fock_tens)
 
-    hamiltonian_relabled = replaceinds(problem.hamiltonian, (ikμ1, ikμ2, ikμ3), (ikμ1'', ikμ2'', ikμ3''))
+    hamiltonian_relabled = replaceinds(problem.hamiltonian, momentum_indices, momentum_indices_pp)
 
     diagonalize_k_tens = ITensor(
-        ikμ1, ikμ2, ikμ3,
-        ikμ1', ikμ2', ikμ3',
-        ikμ1'', ikμ2'', ikμ3''
+        momentum_indices...,
+        momentum_indices_p...,
+        momentum_indices_pp...
     )
-    for ikμ1_val in eachval(ikμ1),
-        ikμ2_val in eachval(ikμ2),
-        ikμ3_val in eachval(ikμ3)
-        diagonalize_k_tens += onehots(
-            (
-                ikμ1, ikμ2, ikμ3,
-                ikμ1', ikμ2', ikμ3',
-                ikμ1'', ikμ2'', ikμ3''
-            ),
-            (
-                ikμ1_val, ikμ2_val, ikμ3_val,
-                ikμ1_val, ikμ2_val, ikμ3_val,
-                ikμ1_val, ikμ2_val, ikμ3_val
-            )
-        )
+    for (ik_vals, _) in get_momentum_gridpoints(momentum_grid)
+        diagonalize_k_tens[
+            [
+                ik => ik_val for (ik, ik_val) in zip(momentum_indices, ik_vals)
+            ]...,
+            [
+                ikp => ik_val for (ikp, ik_val) in zip(momentum_indices_p, ik_vals)
+            ]...,
+            [
+                ikpp => ik_val for (ikpp, ik_val) in zip(momentum_indices_pp, ik_vals)
+            ]...
+        ] = 1
     end
 
     diagonalized_hamiltonian = hamiltonian_relabled * diagonalize_k_tens
@@ -46,7 +45,8 @@ function iterate_ρ_tens(
         μ = μ0
     else
         states_per_k = prod(dim, values(iorbs))
-        num_filled_states = filling_frac * states_per_k * dim(ikμ1) * dim(ikμ2) * dim(ikμ3)
+        num_gridpoints = mapreduce(x -> dim(x), *, momentum_indices)
+        num_filled_states = filling_frac * num_gridpoints * states_per_k
         μ = find_μ(energies, num_filled_states, T=0.001)
     end
     
@@ -97,8 +97,9 @@ end
 
 function naive_SCF(problem::HFProblem, method::NaiveSCF)
     @unpack ρ0, filling_frac, μ, termwise_tol, max_iter, mix_frac = method
-    @unpack momentum_indices, iorbs = problem.settings
-    ikμ1, ikμ2, ikμ3 = momentum_indices
+    @unpack momentum_grid, iorbs = problem.settings
+    
+    momentum_indices = get_momentum_indices(momentum_grid)
 
     folding_tens = get_folding_tensor(problem)
 
@@ -112,7 +113,8 @@ function naive_SCF(problem::HFProblem, method::NaiveSCF)
 
         if μ === nothing
             states_per_k = prod(dim, values(iorbs))
-            num_filled_states = filling_frac * dim(ikμ1) * dim(ikμ2) * dim(ikμ3) * states_per_k
+            num_gridpoints = mapreduce(x -> dim(x), *, momentum_indices)
+            num_filled_states = filling_frac * num_gridpoints * states_per_k
             μ = find_μ(energies, num_filled_states, T=0.001)
         end
 

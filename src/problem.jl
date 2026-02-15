@@ -48,10 +48,10 @@ end
 
 ProblemSettings(; iorbs, momentum_grid, params) = ProblemSettings(iorbs, momentum_grid, params)
 
-@with_kw struct MomentumFolding
-    folding_map::Dict{NTuple{3, Int}, Tuple{Int, Int}}
-    unfolding_map::Dict{Tuple{Int, Int}, NTuple{3, Int}}
-    RBZ_points::Array{SVector{3, Float64}}
+@with_kw struct MomentumFolding{D}
+    folding_map::Dict{NTuple{D, Int}, Tuple{Int, Int}}
+    unfolding_map::Dict{Tuple{Int, Int}, NTuple{D, Int}}
+    RBZ_points::Vector{SVector{D, Float64}}
     folding_index::Index
     k_index::Index
     combiner_tens::ITensor
@@ -60,7 +60,7 @@ end
 
 # Use explicit constructor to support defaults without breaking tooling
 mutable struct HFCache{D}
-    momentum_folding::Union{MomentumFolding, Nothing}
+    momentum_folding::Union{MomentumFolding{D}, Nothing}
     noninteracting_spectrum_at_k::Dict{NTuple{D, Int}, Vector{Float64}}
     noninteracting_bands::Union{Tuple{ITensor, ITensor}, Nothing}
     interacting_spectrum_at_k::Dict{Symbol, Dict{NTuple{D, Int}, Vector{Float64}}}

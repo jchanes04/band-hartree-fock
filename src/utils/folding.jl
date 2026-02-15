@@ -1,6 +1,6 @@
 using Parameters, Statistics, StaticArrays
 using ..BandHartreeFock
-using ..BandHartreeFock: AbstractInteraction, MomentumGrid, LatticeBZ
+using ..BandHartreeFock: AbstractInteraction, MomentumGrid, LatticeBZ, MomentumDomain
 
 function wrap_to_BZ(k::SVector{D, Float64}, momentum_domain::LatticeBZ{D}) where D
     reciprocal_basis = momentum_domain.reciprocal_basis
@@ -57,12 +57,10 @@ end
 function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
     {D, MG <: MomentumGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
     @unpack momentum_structure, = problem
-    @unpack momentum_indices, momentum_grid, = problem.settings
-    ikμ1, ikμ2, ikμ3 = momentum_indices
+    @unpack momentum_grid, = problem.settings
+    momentum_indices = get_momentum_indices(momentum_grid)
 
     println("Starting folding...")
-
-    index_points, k_points = get_momentum_gridpoints(momentum_grid)
 
     Q_vectors = momentum_structure.Qs
     truncation_limit = momentum_structure.truncation_limit
@@ -72,7 +70,7 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
     # a pseudoband index. Each RBZ point will be sparsely related to a few other points from the FBZ
     # depending on where the (k_red + sum m_i Q_i) align with an existing FBZ gridpoint.
 
-    RBZ_points = []
+    RBZ_points = SVector{D, Float64}[]
     RBZ_coupling_counts = []
 
     # TODO: at a later date, sacrifice debugging ability for more compact tensors
@@ -81,22 +79,23 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
     m_pseudoband_map = Dict(Tuple([0 for _ in Q_vectors]) => 1)
     pseudoband_m_map = Dict(1 => Tuple([0 for _ in Q_vectors]))
 
-    folding_map = Dict{NTuple{3, Int}, Tuple{Int, Int}}()
-    unfolding_map = Dict{Tuple{Int, Int}, NTuple{3, Int}}()
+    folding_map = Dict{NTuple{D, Int}, Tuple{Int, Int}}()
+    unfolding_map = Dict{Tuple{Int, Int}, NTuple{D, Int}}()
 
-    m_combs = [Iterators.product([-truncation_limit:truncation_limit for _ in Q_vectors]...)...]
+    # Identify unique Q lattice points within truncation limit
+    m_combs = generate_minimal_Q_lattice(momentum_grid.domain, Q_vectors, truncation_limit)
+
     for (ik_vals, k) in get_momentum_gridpoints(momentum_grid)
-        kx, ky, kz = k
         # Compute orbit modulo folding, check if new RBZ point,
         # if new then add to RBZ.
         # Then add to folding maps with correct RBZ index and pseudoband.
 
-        orbit = Array{NTuple{3, Float64}}(undef, (2*truncation_limit + 1)^length(Q_vectors))
+        orbit = Vector{SVector{D, Float64}}(undef, length(m_combs))
         for (i, m_vals) in enumerate(m_combs)
             Q_terms = [m .* Q for (m, Q) in zip(m_vals, Q_vectors)]
-            k_point = (kx, ky, kz) .+ reduce(.+, Q_terms)
+            k_point = k .+ reduce(.+, Q_terms)
             
-            orbit[i] = wrap_to_BZ(problem.settings, k_point)
+            orbit[i] = wrap_to_BZ(k_point, momentum_grid.domain)
         end
 
         matching_RBZ_idx = findfirst(rk -> any(ok -> all(isapprox.(rk, ok)), orbit), RBZ_points)
@@ -139,7 +138,7 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
     k_index = Index(length(RBZ_points), "k_reduced")
 
     combiner_tens = sum(
-        onehots((ikx, iky, ikz, k_index, folding_index), (p..., ik_val, ipb_val))
+        onehots((momentum_indices..., k_index, folding_index), (p..., ik_val, ipb_val))
         for (p, (ik_val, ipb_val)) in folding_map
     )
 
@@ -193,6 +192,69 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
     )
 end
 
+# Identify set of unique Q lattice points modulo BZ
+function generate_minimal_Q_lattice(
+    momentum_domain::MomentumDomain,
+    Q_vectors::Tuple{Vararg{SVector{D, Float64}}},
+    truncation_limit::Int;
+    tol::Float64 = 1e-6
+) where D
+
+    # Store representatives as a vector:
+    # (wrapped_k, unwrapped_k, m_tuple)
+    representatives = Vector{
+        Tuple{SVector{D,Float64}, SVector{D,Float64}, NTuple{length(Q_vectors),Int}}
+    }()
+
+    # Precompute integer ranges
+    ranges = ntuple(_ -> -truncation_limit:truncation_limit, length(Q_vectors))
+
+    for m_tuple in Iterators.product(ranges...)
+
+        # Compute unwrapped k_Q
+        kQ = zero(SVector{D,Float64})
+        for (mi, Qi) in zip(m_tuple, Q_vectors)
+            kQ += mi * Qi
+        end
+
+        # Wrap into BZ
+        kQ_wrapped = wrap_to_BZ(kQ, momentum_domain)
+
+        found_duplicate = false
+        duplicate_index = 0
+
+        # Compare against all existing representatives
+        for (idx, (k_old_wrapped, k_old_unwrapped, _)) in enumerate(representatives)
+
+            # Compute torus difference
+            diff = wrap_to_BZ(kQ_wrapped - k_old_wrapped, momentum_domain)
+
+            if norm(diff) < tol
+                found_duplicate = true
+                duplicate_index = idx
+                break
+            end
+        end
+
+        if found_duplicate
+            k_old_wrapped, k_old_unwrapped, m_old = representatives[duplicate_index]
+
+            # Keep representative with minimal unwrapped norm
+            if norm(kQ) < norm(k_old_unwrapped)
+                representatives[duplicate_index] =
+                    (kQ_wrapped, kQ, m_tuple)
+            end
+        else
+            push!(representatives, (kQ_wrapped, kQ, m_tuple))
+        end
+    end
+
+    # Extract only m combinations
+    m_combs = map(x -> x[3], representatives)
+
+    return m_combs
+end
+
 function get_RBZ(problem::HFProblem)
     momentum_folding = memoize_field!(problem.cache, :momentum_folding) do 
         momentum_folding = compute_RBZ_unfolding(problem)
@@ -234,13 +296,12 @@ function get_momentum_conservation_tens(problem::HFProblem)
 end
 
 function unfold_HF_tensor(problem::HFProblem, tens::ITensor)
-    @unpack ikx, iky, ikz, iorbs = problem.settings
+    @unpack iorbs = problem.settings
     folding_tens = get_folding_tensor(problem)
     ikr, ifold = get_folding_indices(problem)
 
     ikr_p = prime(ikr)
     ikr_pp = prime(ikr_p)
-    ifold_p = prime(ifold)
     
     folding_tens_p = prime(folding_tens)
 
