@@ -19,6 +19,7 @@ export
     get_plane_scatterpoints,
     plot_3d_band_structure,
     plot_chern_heatmap,
-    plot_simple_chern_heatmap
+    plot_simple_chern_heatmap,
+    plot_bands_along_grid_slice
 
 end # module

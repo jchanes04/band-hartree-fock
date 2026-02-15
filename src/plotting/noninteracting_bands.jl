@@ -5,14 +5,14 @@ using .Utils
 using .Analysis
 using .Analysis: BandSelection, compute_multiplet_indices
 
-# TODO: fix
-function plot_bands_along_slice(
-    problem::HFProblem, k_slice::Vector{Tuple{Int64, Int64, Int64}};
-    bands_plot_kwargs::NamedTuple=NamedTuple(),
-    horiz_axis_vals::AbstractVector = 1:length(k_slice),
+# Plot without interpolation when slice aligns with gridpoints
+function plot_bands_along_slice_aligned(
+    problem::HFProblem{D}, ik_slice::Vector{NTuple{D, Int64}};
+    plot_kwargs::NamedTuple=NamedTuple(),
+    horiz_axis_vals::AbstractVector = 1:length(ik_slice),
     band_nums::Union{AbstractVector{Int}, Nothing} = nothing
-)
-    energy_list = [get_noninteracting_spectrum_at_k(problem, ikx_val, iky_val, ikz_val) for (ikx_val, iky_val, ikz_val) in k_slice]
+) where D
+    energy_list = [get_noninteracting_spectrum_at_k(problem, ik_vals) for ik_vals in ik_slice]
     bands = transpose(reduce(hcat, energy_list))
         
     if band_nums === nothing
@@ -25,18 +25,71 @@ function plot_bands_along_slice(
         horiz_axis_vals,
         filtered_bands;
         legends=false, c=:red, ylabel="Energy",
-        title="Bands along slice", bands_plot_kwargs...
+        title="Bands along slice", plot_kwargs...
     )
     return bandplot
 end
 
+# Plot along a grid-basis aligned slice
+function plot_bands_along_grid_slice(
+    problem::HFProblem{D}, grid_index::Int;
+    fixed_index_vals::Union{NTuple{D, Int}, Nothing} = nothing,
+    band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    plot_kwargs::NamedTuple=NamedTuple()
+) where D
+    @unpack momentum_grid, = problem.settings
+
+    momentum_indices = get_momentum_indices(momentum_grid)
+    chosen_index = momentum_indices[grid_index]
+    grid_basis = get_grid_basis(momentum_grid)
+    basis_norms = [norm(μ) for μ in grid_basis]
+    chosen_basis_norm = basis_norms[grid_index]
+    chosen_slice_grid = [(ik_val - dim(chosen_index)/2 - 1) * chosen_basis_norm for ik_val in eachval(chosen_index)]
+
+    # Default to halfway along each index (closest gridpoint to Γ point)
+    if fixed_index_vals === nothing
+        fixed_index_vals = Tuple(div(dim(curr_index), 2) for curr_index in momentum_indices)
+    end
+    ik_slice = [
+        ntuple(
+            j -> j == grid_index ? i : fixed_index_vals[j],
+            length(momentum_indices)
+        )
+        for i in eachval(chosen_index)
+    ]
+
+    plot_result = plot_bands_along_slice_aligned(
+        problem, ik_slice;
+        plot_kwargs=plot_kwargs,
+        band_nums=band_nums,
+        horiz_axis_vals=chosen_slice_grid
+    )
+        
+    grid_dims = [dim(ikμ) for ikμ in momentum_indices]
+    formatted_k_labels = [
+        "kμ$i=$(@sprintf("%.2G", (ikμ_val - grid_μ_dim/2 - 1) * μ_norm))"
+        for (i, (ikμ_val, μ_norm, grid_μ_dim)) in enumerate(zip(fixed_index_vals, basis_norms, grid_dims))
+        if i !== grid_index
+    ]
+    formatted_k_string = join(formatted_k_labels, ", ")
+
+    if !haskey(plot_kwargs, :title)
+        title!(plot_result, "Bands along $formatted_k_string")
+    end
+    if !haskey(plot_kwargs, :xlabel)
+        xlabel!(plot_result, "ik$grid_index")
+    end
+
+    return plot_result
+end
+
 # TODO: fix
 function plot_bands_along_kaxis(
-    problem::HFProblem, iaxis::Index{Int64}, fixed_indices::Dict{Index{Int64}, Int64};
-    bands_plot_kwargs::NamedTuple=NamedTuple(),
+    problem::HFProblem;
+    plot_kwargs::NamedTuple=NamedTuple(),
     band_nums::Union{AbstractVector{Int}, Nothing} = nothing
 )
-    @unpack ikx, iky, ikz, momentum_grid = problem.settings
+    @unpack momentum_grid, = problem.settings
 
     kx_grid, ky_grid, kz_grid = get_momentum_gridpoints(momentum_grid)
     
@@ -59,7 +112,7 @@ function plot_bands_along_kaxis(
 
     bandplot = plot_bands_along_slice(
         problem, k_slice;
-        bands_plot_kwargs=bands_plot_kwargs,
+        plot_kwargs=plot_kwargs,
         horiz_axis_vals=axis_kvals,
         band_nums=band_nums
     )
@@ -67,10 +120,10 @@ function plot_bands_along_kaxis(
     formatted_kval_1 = @sprintf("%.2G", fixed_kvals[1][2])
     formatted_kval_2 = @sprintf("%.2G", fixed_kvals[2][2])
 
-    if !haskey(bands_plot_kwargs, :title)
+    if !haskey(plot_kwargs, :title)
         title!(bandplot, "Bands along $(fixed_kvals[1][1])=$formatted_kval_1, $(fixed_kvals[2][1])=$formatted_kval_2")
     end
-    if !haskey(bands_plot_kwargs, :xlabel)
+    if !haskey(plot_kwargs, :xlabel)
         xlabel!(bandplot, "$horiz_label")
     end
     return bandplot
@@ -79,7 +132,7 @@ end
 # TODO: fix
 function plot_filled_states_plane(
     problem::HFProblem,  fixed_index::Pair{Index{Int64}, Int64}, filling_frac::Float64;
-    band_num::Int64 = 1, occ_plot_kwargs::NamedTuple=NamedTuple(), T::Number = 0.1
+    band_num::Int64 = 1, plot_kwargs::NamedTuple=NamedTuple(), T::Number = 0.1
 )
     @unpack ikx, iky, ikz, iorbs = problem.settings
 
@@ -107,7 +160,7 @@ function plot_filled_states_plane(
         title="Occupied states: $(fixed_kval[1])=$(fixed_kval[2]), band $band_num",
         xlabel=axis_titles[1],
         ylabel=axis_titles[2],
-        occ_plot_kwargs...
+        plot_kwargs...
     )
     
     return occ_plot
@@ -116,7 +169,7 @@ end
 # TODO: fix
 function plot_μ_occupied_states_plane(
     problem::HFProblem, fixed_index::Pair{Index{Int64}, Int64}, μ::Real;
-    band_num::Int64 = 1, occ_plot_kwargs::NamedTuple=NamedTuple(), T::Number = 0.1
+    band_num::Int64 = 1, plot_kwargs::NamedTuple=NamedTuple(), T::Number = 0.1
 )
     @unpack ikx, iky, ikz = problem.settings
     
@@ -140,7 +193,7 @@ function plot_μ_occupied_states_plane(
         title="Occupied states: $(fixed_kval[1])=$(fixed_kval[2]), band $band_num",
         xlabel=axis_titles[1],
         ylabel=axis_titles[2],
-        occ_plot_kwargs...
+        plot_kwargs...
     )
 
     return occ_plot
