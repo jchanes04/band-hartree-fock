@@ -3,12 +3,31 @@ using Parameters, ITensors, StaticArrays
 abstract type MomentumDomain{D} end
 abstract type MomentumGrid{D} end
 
+"""
+Momentum domain for problems with well-defined reciprocal lattice vectors and FBZ.
+
+The reciprocal lattice vectors will be used by the solver to wrap momenta to the FBZ when appropriate.
+
+# Fields
+- `reciprocal_basis::NTuple{D, SVector{D, Float64}}`: Reciprocal lattice vectors for the FBZ
+"""
 struct LatticeBZ{D} <: MomentumDomain{D}
     reciprocal_basis::NTuple{D, SVector{D, Float64}}
 end
 
+"""
+Momentum domain for problems without a well-defined FBZ.
+
+Momenta will not be wrapped by the solver at any point.
+"""
 struct ContinuumDomain{D} <: MomentumDomain{D} end
 
+"""
+A rectangular/parallelogram grid with evenly spaced gridpoints.
+
+This struct should generally not be constructed directly in user-side code.
+Instead, use the [`construct_rectangular_grid`](@ref BandHartreeFock.Utils.construct_rectangular_grid) function to create the grid.
+"""
 struct RectangularGrid{MD <: MomentumDomain, D} <: MomentumGrid{D}
     domain::MD
     indices::NTuple{D, Index}
@@ -112,6 +131,9 @@ struct NoHartree <: HartreeTreatment end
 
 abstract type MomentumStructure end
 
+"""
+A momentum structure that assumes that there is no spontaneous translational symmetry breaking.
+"""
 struct UniformMomentum <: MomentumStructure end
 
 @with_kw struct FoldedMomentum{N, D} <: MomentumStructure
