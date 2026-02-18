@@ -3,10 +3,10 @@ using ..BandHartreeFock
 using ..BandHartreeFock: MomentumDomain, ContinuumDomain
 
 function construct_rectangular_grid(
-    domain::MD, num_points::NTuple{dim, Int};
-    k_rads::Union{NTuple{dim, Float64}, Nothing} = nothing,
-    grid_basis::Union{NTuple{dim, SVector{dim, Float64}}, Nothing} = nothing
-) where {dim, MD <: MomentumDomain}
+    domain::MD, num_points::NTuple{D, Int};
+    k_rads::Union{NTuple{D, Float64}, Nothing} = nothing,
+    grid_basis::Union{NTuple{D, SVector{D, Float64}}, Nothing} = nothing
+) where {D, MD <: MomentumDomain}
     if domain isa ContinuumDomain && grid_basis === nothing
         throw(ErrorException("Continuum domain rectangular grids require a grid basis since the Brillouin zone is not defined"))
     end
@@ -33,14 +33,14 @@ function construct_rectangular_grid(
     end
 
     npts = reduce(*, num_points)
-    index_points = Vector{NTuple{dim,Int}}(undef, npts)
-    k_points = Vector{SVector{dim,Float64}}(undef, npts)
+    index_points = Vector{NTuple{D,Int}}(undef, npts)
+    k_points = Vector{SVector{D,Float64}}(undef, npts)
 
     idx = 1
     for p in Iterators.product([1:N for N in num_points]...)
         # Store index tuple
         index_points[idx] = p
-        k_points[idx] = SVector{dim,Float64}(mapreduce(x -> (x[1] - x[2]/2 - 1) .* x[3], +, zip(p, num_points, new_grid_basis)))
+        k_points[idx] = SVector{D,Float64}(mapreduce(x -> (x[1] - x[2]/2 - 1) .* x[3], +, zip(p, num_points, new_grid_basis)))
 
         idx += 1
     end
@@ -52,7 +52,7 @@ end
 function construct_cutoff_grid(domain::MD, dimension::Int, cutoff::Float64, num_points::Int) where {MD <: ContinuumDomain}
     index = Index(num_points, "ik")
     
-    k_points = Vector{SVector{dim,Float64}}(undef, num_points)
+    k_points = Vector{SVector{D,Float64}}(undef, num_points)
 
     throw(ErrorException("Not implemented yet"))
 

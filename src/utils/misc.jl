@@ -14,7 +14,9 @@ function find_μ(energy_tens::ITensor, num_filled_states::Real; T::Real=0.1)
     min_μ = minimum(energy_tens)
     max_μ = maximum(energy_tens)
 
-    return find_zero(μ -> expected_filling(energy_tens, μ, T=T) - num_filled_states, (min_μ, max_μ))
+    # Include a range underneath minimum energy because Fermi level is not guaranteed to
+    # lie in between energies when they are close or T is high
+    return find_zero(μ -> expected_filling(energy_tens, μ, T=T) - num_filled_states, (min_μ - 10*T, max_μ + 10*T))
 end
 
 function onehots(indices::NTuple{N, Index}, values::NTuple{N, Int64}) where N

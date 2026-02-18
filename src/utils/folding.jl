@@ -14,10 +14,10 @@ end
 
 function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
     {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
-    @unpack momentum_indices, momentum_grid, = problem.settings
-    ikμ1, ikμ2, ikμ3 = momentum_indices
+    @unpack momentum_grid, = problem.settings
 
-    index_points, k_points = get_momentum_gridpoints(momentum_grid)
+    momentum_indices = get_momentum_indices(momentum_grid)
+    index_points, k_points = zip(get_momentum_gridpoints(momentum_grid)...)
 
     folding_map = Dict([
         p => (i, 1)
@@ -32,8 +32,8 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
     k_index = Index(length(RBZ_points), "k_reduced")
 
     combiner_tens = sum(
-        onehots((ikμ1, ikμ2, ikμ3, k_index, folding_index), (p..., ik_val, ipb_val))
-        for (p, (ik_val, ipb_val)) in folding_map
+        onehots((momentum_indices..., k_index, folding_index), (p..., ikr_val, ipb_val))
+        for (p, (ikr_val, ipb_val)) in folding_map
     )
 
     # Only folding index corresponds to {m_i} = {0}, so trivially always satisfies
@@ -60,8 +60,6 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
     @unpack momentum_grid, = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
 
-    println("Starting folding...")
-
     Q_vectors = momentum_structure.Qs
     truncation_limit = momentum_structure.truncation_limit
 
@@ -83,7 +81,8 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
     unfolding_map = Dict{Tuple{Int, Int}, NTuple{D, Int}}()
 
     # Identify unique Q lattice points within truncation limit
-    m_combs = generate_minimal_Q_lattice(momentum_grid.domain, Q_vectors, truncation_limit)
+    # and track how to map all other Q lattice points to these canonical ones
+    m_combs, canonical_mappings = generate_minimal_Q_lattice(momentum_grid.domain, Q_vectors, truncation_limit)
 
     for (ik_vals, k) in get_momentum_gridpoints(momentum_grid)
         # Compute orbit modulo folding, check if new RBZ point,
@@ -98,9 +97,12 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
             orbit[i] = wrap_to_BZ(k_point, momentum_grid.domain)
         end
 
+        # See if the orbit overlaps existing RBZ point
         matching_RBZ_idx = findfirst(rk -> any(ok -> all(isapprox.(rk, ok)), orbit), RBZ_points)
 
         if matching_RBZ_idx === nothing
+            # If new, choose minimum norm orbit point
+            # as the representative
             orbit_norms = map(ok -> norm(ok), orbit)
             _, min_norm_idx = findmin(orbit_norms)
 
@@ -111,6 +113,7 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
             push!(RBZ_coupling_counts, 1)
             matching_RBZ_idx = length(RBZ_points)
         else
+            # If there is an existing match, find which point in the orbit matched
             m_comb_idx = findfirst(ok -> all(isapprox.(RBZ_points[matching_RBZ_idx], ok)), orbit)
             if m_comb_idx === nothing
                 throw(ErrorException("Inconsistent equivalence during folding"))
@@ -124,6 +127,8 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
         pseudoband_idx = get(m_pseudoband_map, m_vals, nothing)
 
         if pseudoband_idx === nothing
+            # If no points have been folded with this m combination
+            # create a new pseudoband index corresponding to it
             max_pseudoband_index += 1
             m_pseudoband_map[m_vals] = max_pseudoband_index
             pseudoband_m_map[max_pseudoband_index] = m_vals
@@ -155,7 +160,10 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
 
         # Get the pseudoband index of the lattice point that satisfies momentum conservation
         # If not found, it lies outside of the truncation limit or has no associated gridpoints
-        alpha_4 = get(m_pseudoband_map, m_vals_4, nothing)
+        canonical_m_vals_4 = get(canonical_mappings, m_vals_4, nothing)
+        alpha_4 = canonical_m_vals_4 === nothing ?
+            nothing :
+            get(m_pseudoband_map, canonical_m_vals_4, nothing)
 
         if alpha_4 !== nothing
             momentum_conservation_tens += onehots(
@@ -177,9 +185,6 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
     end
 
     println("Folding done!")
-
-    @show folding_map
-    @show m_pseudoband_map
 
     return MomentumFolding(
         folding_map=folding_map,
@@ -206,11 +211,19 @@ function generate_minimal_Q_lattice(
         Tuple{SVector{D,Float64}, SVector{D,Float64}, NTuple{length(Q_vectors),Int}}
     }()
 
+    # Maps arbitrary m combinations within truncation_limit
+    # to the corresponding canonical
+    canonical_mappings = Dict{
+        NTuple{length(Q_vectors), Int}, NTuple{length(Q_vectors), Int}
+    }()
+
+    # Stores which duplicate m combinations got aliased to a representative
+    aliased_lists = Vector{Vector{NTuple{length(Q_vectors), Int}}}()
+
     # Precompute integer ranges
     ranges = ntuple(_ -> -truncation_limit:truncation_limit, length(Q_vectors))
 
     for m_tuple in Iterators.product(ranges...)
-
         # Compute unwrapped k_Q
         kQ = zero(SVector{D,Float64})
         for (mi, Qi) in zip(m_tuple, Q_vectors)
@@ -224,7 +237,7 @@ function generate_minimal_Q_lattice(
         duplicate_index = 0
 
         # Compare against all existing representatives
-        for (idx, (k_old_wrapped, k_old_unwrapped, _)) in enumerate(representatives)
+        for (idx, (k_old_wrapped, _, _)) in enumerate(representatives)
 
             # Compute torus difference
             diff = wrap_to_BZ(kQ_wrapped - k_old_wrapped, momentum_domain)
@@ -237,22 +250,33 @@ function generate_minimal_Q_lattice(
         end
 
         if found_duplicate
-            k_old_wrapped, k_old_unwrapped, m_old = representatives[duplicate_index]
+            k_old_wrapped, k_old_unwrapped, m_tuple_old = representatives[duplicate_index]
 
             # Keep representative with minimal unwrapped norm
             if norm(kQ) < norm(k_old_unwrapped)
-                representatives[duplicate_index] =
-                    (kQ_wrapped, kQ, m_tuple)
+                representatives[duplicate_index] = (kQ_wrapped, kQ, m_tuple)
+                existing_aliased_m_tuples = aliased_lists[duplicate_index]
+                for aliased_m_tuple in existing_aliased_m_tuples
+                    canonical_mappings[aliased_m_tuple] = m_tuple
+                end
+                canonical_mappings[m_tuple_old] = m_tuple
+                canonical_mappings[m_tuple] = m_tuple
+                push!(existing_aliased_m_tuples, m_tuple_old)
+            else
+                push!(aliased_lists[duplicate_index], m_tuple)
+                canonical_mappings[m_tuple] = m_tuple_old
             end
         else
             push!(representatives, (kQ_wrapped, kQ, m_tuple))
+            push!(aliased_lists, [])
+            canonical_mappings[m_tuple] = m_tuple
         end
     end
 
     # Extract only m combinations
     m_combs = map(x -> x[3], representatives)
 
-    return m_combs
+    return m_combs, canonical_mappings
 end
 
 function get_RBZ(problem::HFProblem)

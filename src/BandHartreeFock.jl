@@ -17,6 +17,7 @@ export
     CentralInteraction,
     NoInteraction,
     NoHartree,
+    NeutralizingBackground,
     FullHartree,
     UniformMomentum,
     FoldedMomentum,

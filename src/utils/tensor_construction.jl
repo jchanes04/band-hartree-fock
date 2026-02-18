@@ -7,8 +7,6 @@ function construct_density_matrix_tensor(problem::HFProblem, wavefunctions::ITen
     momentum_indices = get_momentum_indices(momentum_grid)
     iband = uniqueind(mixings, momentum_indices)
 
-    println("Constructing density matrix...")
-
     iorbs_p = map(prime, iorbs)
     iband_p = prime(iband)
 
@@ -52,14 +50,11 @@ function construct_density_matrix_tensor(problem::HFProblem, wavefunctions::ITen
 
     ρ = ρ_unfolded * folding_tens_diagonal
 
-    println("Density matrix constructed!")
     return ρ
 end
 
 function construct_unfolded_density_matrix_tensor(problem::HFProblem, wavefunctions::ITensor, mixings::ITensor)
     @unpack iorbs, = problem.settings
-    println("Constructing density matrix...")
-
     iorbs_p = map(prime, iorbs)
 
     ikr, ifold = get_folding_indices(problem)
@@ -133,8 +128,6 @@ function compute_fock_tensor(problem::HFProblem{D, MG, P, HT, MS}, ρ_tens::ITen
     momentum_indices = get_momentum_indices(momentum_grid)
     momentum_indices_p = map(prime, momentum_indices)
     
-    println("Constructing Fock tensor...")
-
     momentum_conservation_tens = get_momentum_conservation_tens(problem)
     ikr, ifold = get_folding_indices(problem)
     folding_map, unfolding_map = get_folding_maps(problem)
@@ -184,8 +177,6 @@ function compute_fock_tensor(problem::HFProblem{D, MG, P, HT, MS}, ρ_tens::ITen
         end
     end
 
-    println("Fock tensor constructed!")
-    # TODO: check for normalization factor
     return result
 end
 
@@ -216,8 +207,6 @@ function compute_hartree_tensor(problem::HFProblem{D, MG, P, HT, MS}, ρ_tens::I
     @unpack momentum_grid, iorbs, = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
     momentum_indices_p = map(prime, momentum_indices)
-
-    println("Constructing Hartree tensor...")
 
     momentum_conservation_tens = get_momentum_conservation_tens(problem)
     ikr, ifold = get_folding_indices(problem)
@@ -264,6 +253,5 @@ function compute_hartree_tensor(problem::HFProblem{D, MG, P, HT, MS}, ρ_tens::I
         end
     end
 
-    println("Hartree tensor constructed!")
     return result
 end

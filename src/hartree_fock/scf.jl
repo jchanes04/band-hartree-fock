@@ -45,7 +45,7 @@ function iterate_ρ_tens(
         μ = μ0
     else
         states_per_k = prod(dim, values(iorbs))
-        num_gridpoints = mapreduce(x -> dim(x), *, momentum_indices)
+        num_gridpoints = mapreduce(dim, *, momentum_indices)
         num_filled_states = filling_frac * num_gridpoints * states_per_k
         μ = find_μ(energies, num_filled_states, T=0.001)
     end
@@ -101,14 +101,13 @@ function naive_SCF(problem::HFProblem, method::NaiveSCF)
     
     momentum_indices = get_momentum_indices(momentum_grid)
 
-    folding_tens = get_folding_tensor(problem)
-
     # Enforce that exactly one of filling_frac or μ is specified
     if (filling_frac === nothing) == (μ === nothing)
         throw(ArgumentError("You must specify exactly one of `filling_frac` or `μ`."))
     end
 
     if ρ0 === nothing
+        println("Finding ground state ρ...")
         energies, wv = get_noninteracting_bands(problem)
 
         if μ === nothing
@@ -125,18 +124,17 @@ function naive_SCF(problem::HFProblem, method::NaiveSCF)
     ρ = ρ0
     N_entries = dim(ρ)
 	counter = 0
+    error_list = Vector{Float64}(undef, max_iter)
     error = Inf
 	while error > termwise_tol * N_entries
         H_tens = compute_hartree_tensor(problem, ρ)
 		F_tens = compute_fock_tensor(problem, ρ)
         ρ_old = ρ
-
-        # @show ρ
-        # @show F_tens
         
         ρ_new = iterate_ρ_tens(H_tens, F_tens, problem; filling_frac = filling_frac, μ0 = μ)
         ρ = mix_frac * ρ_new + (1 - mix_frac) * ρ_old
         error = norm(ρ_new - ρ_old)
+        error_list[counter] = error
         counter += 1
         println("Iteration $counter: ϵ = $error")
 		if counter == max_iter 
