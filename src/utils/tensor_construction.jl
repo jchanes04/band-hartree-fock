@@ -1,8 +1,12 @@
 using ITensors, Parameters
 using ..BandHartreeFock
-using ..BandHartreeFock: CentralInteraction
+using ..BandHartreeFock: CentralInteraction, AbstractInteraction
 
-function construct_density_matrix_tensor(problem::HFProblem, wavefunctions::ITensor, mixings::ITensor)
+function construct_density_matrix_tensor(
+    problem::HFProblem{D, MG, P, HT, MS},
+    wavefunctions::ITensor,
+    mixings::ITensor
+) where {D, MG <: MomentumGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
     @unpack momentum_grid, iorbs = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
     iband = uniqueind(mixings, momentum_indices)
@@ -49,6 +53,45 @@ function construct_density_matrix_tensor(problem::HFProblem, wavefunctions::ITen
     end
 
     ρ = ρ_unfolded * folding_tens_diagonal
+
+    return ρ
+end
+
+function construct_density_matrix_tensor(
+    problem::HFProblem{D, MG, P, HT, MS},
+    wavefunctions::ITensor,
+    mixings::ITensor
+) where {D, MG <: MomentumGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+    @unpack momentum_grid, iorbs = problem.settings
+    momentum_indices = get_momentum_indices(momentum_grid)
+    iband = uniqueind(mixings, momentum_indices)
+
+    iorbs_p = map(prime, iorbs)
+    iband_p = prime(iband)
+
+    ρ = ITensor(momentum_indices..., iorbs..., iorbs_p...)
+
+    for (ik_vals, _) in get_momentum_gridpoints(momentum_grid)
+        U = wavefunctions * onehots(momentum_indices, ik_vals)
+
+        mixing_mat = sum(
+            mixings[
+                [
+                    ik => ik_val for (ik, ik_val) in zip(momentum_indices, ik_vals)
+                ]...,
+                iband => iband_val
+            ] *
+                onehot(iband => iband_val) *
+                onehot(iband_p => iband_val)
+            for iband_val in eachval(iband)
+        )
+
+        U_dag = conj(replaceinds(U, (iorbs..., iband), (iorbs_p..., iband_p)))
+
+        ρ +=
+            U * mixing_mat * U_dag *
+            onehots(momentum_indices, ik_vals)
+    end
 
     return ρ
 end
@@ -176,6 +219,18 @@ function compute_fock_tensor(problem::HFProblem{D, MG, P, HT, MS}, ρ_tens::ITen
             )
         end
     end
+
+    return result
+end
+
+function compute_fock_tensor(problem::HFProblem{D, MG, P, HT, MS}, ρ_tens::ITensor) where
+    {D, MG <: MomentumGrid, P <: CentralInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+    @unpack momentum_grid, iorbs, = problem.settings
+    momentum_indices = get_momentum_indices(momentum_grid)
+    momentum_indices_p = map(prime, momentum_indices)
+    
+    V_tens = problem.interaction.tensor
+    result = replaceinds(ρ_tens * V_tens, momentum_indices_p, momentum_indices)
 
     return result
 end

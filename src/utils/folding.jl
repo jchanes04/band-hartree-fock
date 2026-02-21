@@ -29,7 +29,7 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
     ]...)
 
     folding_index = Index(1, "pseudoband")
-    k_index = Index(length(RBZ_points), "k_reduced")
+    k_index = Index(length(k_points), "k_reduced")
 
     combiner_tens = sum(
         onehots((momentum_indices..., k_index, folding_index), (p..., ikr_val, ipb_val))
@@ -46,7 +46,7 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
     return MomentumFolding(
         folding_map=folding_map,
         unfolding_map=unfolding_map,
-        RBZ_points=k_points,
+        RBZ_points=collect(k_points),
         folding_index=folding_index,
         k_index=k_index,
         combiner_tens=combiner_tens,

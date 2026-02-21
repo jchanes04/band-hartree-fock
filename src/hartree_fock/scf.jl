@@ -1,6 +1,6 @@
 using ITensors, Parameters, Distances
 using ..BandHartreeFock
-using ..BandHartreeFock: AbstractInteraction, HartreeTreatment, FoldedMomentum, MomentumGrid
+using ..BandHartreeFock: AbstractInteraction, HartreeTreatment, UniformMomentum, FoldedMomentum, MomentumGrid
 using .Utils
 
 function iterate_ρ_tens(
@@ -53,6 +53,32 @@ function iterate_ρ_tens(
     mixings = map(x -> n_F(x, μ, 0.001), energies)
 
     ρ_tens = construct_unfolded_density_matrix_tensor(problem, eigenwavefunctions, mixings)
+
+    return ρ_tens
+end
+
+function iterate_ρ_tens(
+    hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{D, MG, P, HT, MS};
+    filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing
+) where {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+    @unpack momentum_grid, iorbs = problem.settings
+    momentum_indices = get_momentum_indices(momentum_grid)
+
+    energies, eigenwavefunctions = diagonalize_hamiltonian(problem, problem.hamiltonian + hartree_tens - fock_tens)
+
+    # If filling_frac is nothing, then chemical potential was fixed by the parent caller
+    if filling_frac === nothing
+        μ = μ0
+    else
+        states_per_k = prod(dim, values(iorbs))
+        num_gridpoints = mapreduce(dim, *, momentum_indices)
+        num_filled_states = filling_frac * num_gridpoints * states_per_k
+        μ = find_μ(energies, num_filled_states, T=0.001)
+    end
+    
+    mixings = map(x -> n_F(x, μ, 0.001), energies)
+
+    ρ_tens = construct_density_matrix_tensor(problem, eigenwavefunctions, mixings)
 
     return ρ_tens
 end
@@ -118,7 +144,9 @@ function naive_SCF(problem::HFProblem, method::NaiveSCF)
         end
 
         mixings = map(x -> n_F(x, μ, 0.001), energies)
+        println("Mixings found, constructing initial ρ...")
         ρ0 = construct_density_matrix_tensor(problem, wv, mixings)
+        println("Initial ρ constructed!")
     end
 
     ρ = ρ0
@@ -134,8 +162,8 @@ function naive_SCF(problem::HFProblem, method::NaiveSCF)
         ρ_new = iterate_ρ_tens(H_tens, F_tens, problem; filling_frac = filling_frac, μ0 = μ)
         ρ = mix_frac * ρ_new + (1 - mix_frac) * ρ_old
         error = norm(ρ_new - ρ_old)
-        error_list[counter] = error
         counter += 1
+        error_list[counter] = error
         println("Iteration $counter: ϵ = $error")
 		if counter == max_iter 
             break
