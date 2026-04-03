@@ -67,7 +67,7 @@ function plot_bands_along_grid_slice(
         
     grid_dims = [dim(ikμ) for ikμ in momentum_indices]
     formatted_k_labels = [
-        "kμ$i=$(@sprintf("%.2G", (ikμ_val - grid_μ_dim/2 - 1) * μ_norm))"
+        "kμ$i=$(@sprintf("%.2G", (ikμ_val - (grid_μ_dim + 1)/2) * μ_norm))"
         for (i, (ikμ_val, μ_norm, grid_μ_dim)) in enumerate(zip(fixed_index_vals, basis_norms, grid_dims))
         if i !== grid_index
     ]
@@ -85,48 +85,31 @@ end
 
 # TODO: fix
 function plot_bands_along_kaxis(
-    problem::HFProblem;
+    problem::HFProblem{D}, k_dir::Base.AbstractVecOrTuple;
     plot_kwargs::NamedTuple=NamedTuple(),
     band_nums::Union{AbstractVector{Int}, Nothing} = nothing
-)
+) where D
     @unpack momentum_grid, = problem.settings
 
-    kx_grid, ky_grid, kz_grid = get_momentum_gridpoints(momentum_grid)
-    
-    if iaxis == ikx
-        k_slice = [(i, fixed_indices[iky], fixed_indices[ikz]) for i in eachval(ikx)]
-        axis_kvals = [kx_grid[i] for i in eachval(ikx)]
-        fixed_kvals = (("ky", ky_grid[fixed_indices[iky]]), ("kz", kz_grid[fixed_indices[ikz]]))
-        horiz_label = "kx"
-    elseif iaxis == iky
-        k_slice = [(fixed_indices[ikx], i, fixed_indices[ikz]) for i in eachval(iky)]
-        axis_kvals = [ky_grid[i] for i in eachval(iky)]
-        fixed_kvals = (("kx", kx_grid[fixed_indices[ikx]]), ("kz", kz_grid[fixed_indices[ikz]]))
-        horiz_label = "ky"
-    else
-        k_slice = [(fixed_indices[ikx], fixed_indices[iky], i) for i in eachval(ikz)]
-        axis_kvals = [kz_grid[i] for i in eachval(ikz)]
-        fixed_kvals = (("kx", kx_grid[fixed_indices[ikx]]), ("ky", ky_grid[fixed_indices[iky]]))
-        horiz_label = "kz"
+    if length(k_dir) !== D
+        throw(ErrorException("k_dir dimension does not match dimension of problem"))
     end
 
-    bandplot = plot_bands_along_slice(
-        problem, k_slice;
-        plot_kwargs=plot_kwargs,
-        horiz_axis_vals=axis_kvals,
-        band_nums=band_nums
+    parallel_basis_index = findfirst(
+        grid_basis_vec -> abs(dot(grid_basis_vec, k_dir)/(norm(grid_basis_vec) * norm(k_dir))) < 1e-2,
+        get_grid_basis(momentum_grid)
     )
 
-    formatted_kval_1 = @sprintf("%.2G", fixed_kvals[1][2])
-    formatted_kval_2 = @sprintf("%.2G", fixed_kvals[2][2])
+    if parallel_basis_index !== nothing
+        plot_result = plot_bands_along_grid_slice(
+            problem, parallel_basis_index;
+            band_nums = band_nums,
+            plot_kwargs = plot_kwargs
+        )
+        return plot_result
+    end
 
-    if !haskey(plot_kwargs, :title)
-        title!(bandplot, "Bands along $(fixed_kvals[1][1])=$formatted_kval_1, $(fixed_kvals[2][1])=$formatted_kval_2")
-    end
-    if !haskey(plot_kwargs, :xlabel)
-        xlabel!(bandplot, "$horiz_label")
-    end
-    return bandplot
+    
 end
 
 # TODO: fix
