@@ -4,8 +4,9 @@ struct OperatorOrderParameter <: OrderParameter
     operator::ITensor
 end
 
-function (op::OperatorOrderParameter)(problem::HFProblem, ρ::ITensor)
-    @unpack iorbs, = problem.settings
+function (op::OperatorOrderParameter)(problem::HFProblem{D, MG, P, HT, MS}, ρ::ITensor) where
+    {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+    @unpack iorbs, momentum_grid = problem.settings
     iorbs_p = map(prime, iorbs)
 
     # Need to swap indices so it behaves like a matrix-product-trace
