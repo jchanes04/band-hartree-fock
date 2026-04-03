@@ -40,7 +40,7 @@ function construct_rectangular_grid(
     for p in Iterators.product([1:N for N in num_points]...)
         # Store index tuple
         index_points[idx] = p
-        k_points[idx] = SVector{D,Float64}(mapreduce(x -> (x[1] - x[2]/2 - 1) .* x[3], +, zip(p, num_points, new_grid_basis)))
+        k_points[idx] = SVector{D,Float64}(mapreduce(x -> (x[1] - (x[2] + 1)/2) .* x[3], +, zip(p, num_points, new_grid_basis)))
 
         idx += 1
     end
