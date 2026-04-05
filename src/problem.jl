@@ -77,6 +77,15 @@ ProblemSettings(; iorbs, momentum_grid, params) = ProblemSettings(iorbs, momentu
     momentum_conservation_tens::ITensor
 end
 
+@with_kw struct HFResult
+    ρ_final::ITensor
+    converged::Bool
+    n_iter::Int
+    errors::Vector{Float64}
+    energies::Union{Nothing, Vector{Float64}}
+    ρ_trace::Union{Nothing, Vector{ITensor}}
+end
+
 # Use explicit constructor to support defaults without breaking tooling
 mutable struct HFCache{D}
     momentum_folding::Union{MomentumFolding{D}, Nothing}
@@ -84,7 +93,7 @@ mutable struct HFCache{D}
     noninteracting_bands::Union{Tuple{ITensor, ITensor}, Nothing}
     interacting_spectrum_at_k::Dict{Symbol, Dict{NTuple{D, Int}, Vector{Float64}}}
     interacting_bands::Dict{Symbol, Tuple{ITensor, ITensor}}
-    interacting_state::Dict{Symbol, ITensor}
+    interacting_result::Dict{Symbol, HFResult}
 end
 
 abstract type AbstractInteraction end
@@ -190,7 +199,7 @@ function HFProblem(;
         nothing, # noninteracting_bands
         Dict{Symbol, Dict{NTuple{D, Int}, Vector{Float64}}}(), # interacting_spectrum_at_k
         Dict{Symbol, Tuple{ITensor, ITensor}}(), # interacting_bands
-        Dict{Symbol, ITensor}() # interacting_state
+        Dict{Symbol, HFResult}() # interacting_result
     )
 
     HFProblem(
@@ -202,4 +211,3 @@ function HFProblem(;
         cache
     )
 end
-

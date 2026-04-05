@@ -30,14 +30,23 @@ function get_interacting_state(problem::HFProblem{D, MG, P}, solver_settings::So
     return state
 end
 
-function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{NaiveSCF})
-    state = memoize_dict!(problem.cache, :interacting_state, solver_settings.key) do
+function get_interacting_result(
+    problem::HFProblem, solver_settings::SolverSettings{NaiveSCF};
+    store_ρs::Union{Bool, Int} = false
+)
+    result = memoize_dict!(problem.cache, :interacting_result, solver_settings.key) do
         println("No cache found, recomputing...")
-        state = naive_SCF(problem, solver_settings.method)
-        return state
+        result = naive_SCF(problem, solver_settings.method; store_ρs)
+        return result
     end
 
-    return state
+    return result
+end
+
+function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{NaiveSCF})
+    result = get_interacting_result(problem, solver_settings)
+
+    return result.ρ_final
 end
 
 function get_interacting_bands(problem::HFProblem{D, MG, P}, solver_settings::SolverSettings) where

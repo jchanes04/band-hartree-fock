@@ -13,7 +13,6 @@ function plot_bands_along_slice_aligned(
 ) where {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_grid, = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
-    _, ifold = get_folding_indices(problem)
     
     energies, _ = get_interacting_bands(problem, solver_settings)
     iband = uniqueind(energies, momentum_indices)

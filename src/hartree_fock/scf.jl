@@ -121,7 +121,10 @@ The two sets of orbital indices form the rows and columns of the density matrix 
     mix_frac::Real = 0.1
 end
 
-function naive_SCF(problem::HFProblem, method::NaiveSCF)
+function naive_SCF(
+    problem::HFProblem, method::NaiveSCF;
+    store_ρs::Union{Bool, Int} = false, logging::Bool = true
+)
     @unpack ρ0, filling_frac, μ, termwise_tol, max_iter, mix_frac = method
     @unpack momentum_grid, iorbs = problem.settings
     
@@ -133,7 +136,9 @@ function naive_SCF(problem::HFProblem, method::NaiveSCF)
     end
 
     if ρ0 === nothing
-        println("Finding ground state ρ...")
+        if logging
+            println("Finding ground state ρ...")
+        end
         energies, wv = get_noninteracting_bands(problem)
 
         if μ === nothing
@@ -144,15 +149,36 @@ function naive_SCF(problem::HFProblem, method::NaiveSCF)
         end
 
         mixings = map(x -> n_F(x, μ, 0.001), energies)
-        println("Mixings found, constructing initial ρ...")
+        if logging
+            println("Mixings found, constructing initial ρ...")
+        end
         ρ0 = construct_density_matrix_tensor(problem, wv, mixings)
-        println("Initial ρ constructed!")
+        if logging
+            println("Initial ρ constructed!")
+        end
+    end
+
+    if store_ρs === true
+        save_ρs = true
+        save_points = nothing
+        ρ_trace = Vector{Union{ITensor, Nothing}}(nothing, max_iter + 1)
+    elseif store_ρs !== false && store_ρs !== 0
+        save_ρs = true
+        save_points = Int.(round.(collect{Vector{Float64}}(range(1, max_iter; length=store_ρs))))
+        ρ_trace = Vector{Union{ITensor, Nothing}}(nothing, store_ρs)
+    else
+        save_ρs = false
+        ρ_trace = nothing
+    end
+
+    if save_ρs
+        ρ_trace[1] = ρ0
     end
 
     ρ = ρ0
     N_entries = dim(ρ)
 	counter = 0
-    error_list = Vector{Float64}(undef, max_iter)
+    termwise_error_list = Vector{Union{Float64, Nothing}}(nothing, max_iter)
     error = Inf
 	while error > termwise_tol * N_entries
         H_tens = compute_hartree_tensor(problem, ρ)
@@ -161,14 +187,42 @@ function naive_SCF(problem::HFProblem, method::NaiveSCF)
         
         ρ_new = iterate_ρ_tens(H_tens, F_tens, problem; filling_frac = filling_frac, μ0 = μ)
         ρ = mix_frac * ρ_new + (1 - mix_frac) * ρ_old
-        error = norm(ρ_new - ρ_old)
+
         counter += 1
-        error_list[counter] = error
-        println("Iteration $counter: ϵ = $error")
+        error = norm(ρ_new - ρ_old)
+        termwise_error_list[counter] = error / N_entries
+        if save_ρs && (save_points === nothing || counter in save_points)
+            ρ_trace[counter + 1] = ρ
+        end
+
+        if logging
+            println("Iteration $counter: ϵ = $error")
+        end
 		if counter == max_iter 
             break
         end	
 	end
 
-    return ρ
+    if save_ρs
+        first_missing_ρ_index = findfirst(isnothing, ρ_trace)
+        if first_missing_ρ_index !== nothing
+            ρ_trace = ρ_trace[1:first_missing_ρ_index-1]
+        end
+    end
+
+    first_missing_error_index = findfirst(isnothing, termwise_error_list)
+    if first_missing_error_index !== nothing
+        termwise_error_list = termwise_error_list[1:first_missing_error_index-1]
+    end
+
+    result = HFResult(
+        ρ_final = ρ,
+        converged = (counter == max_iter),
+        n_iter = counter,
+        errors = termwise_error_list,
+        energies = nothing,
+        ρ_trace = ρ_trace
+    )
+
+    return result
 end
