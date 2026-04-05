@@ -229,8 +229,11 @@ function compute_fock_tensor(problem::HFProblem{D, MG, P, HT, MS}, ρ_tens::ITen
     momentum_indices = get_momentum_indices(momentum_grid)
     momentum_indices_p = map(prime, momentum_indices)
     
+    num_gridpoints = mapreduce(dim, *, momentum_indices)
+
     V_tens = problem.interaction.tensor
     result = replaceinds(ρ_tens * V_tens, momentum_indices_p, momentum_indices)
+    result ./= num_gridpoints
 
     return result
 end
