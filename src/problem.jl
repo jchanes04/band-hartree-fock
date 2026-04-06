@@ -77,6 +77,8 @@ ProblemSettings(; iorbs, momentum_grid, params) = ProblemSettings(iorbs, momentu
     momentum_conservation_tens::ITensor
 end
 
+abstract type OrderParameter end
+
 @with_kw struct HFResult
     ρ_final::ITensor
     converged::Bool
@@ -84,6 +86,8 @@ end
     errors::Vector{Float64}
     energies::Union{Nothing, Vector{Float64}}
     ρ_trace::Union{Nothing, Vector{ITensor}}
+    order_param_trace::Union{Nothing, Array{ComplexF64, 2}}
+    order_params::Union{Nothing, Vector{OrderParameter}}
 end
 
 # Use explicit constructor to support defaults without breaking tooling

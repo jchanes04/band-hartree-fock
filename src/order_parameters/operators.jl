@@ -2,6 +2,7 @@ using ITensors, Parameters
 
 struct OperatorOrderParameter <: OrderParameter
     operator::ITensor
+    key::Union{Symbol, Nothing}
 end
 
 function (op::OperatorOrderParameter)(problem::HFProblem{D, MG, P, HT, MS}, ρ::ITensor) where

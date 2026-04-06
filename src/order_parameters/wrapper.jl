@@ -1,10 +1,13 @@
 using .Utils
 
-function construct_scalar_order_parameter(operator::ITensor)
-    return OperatorOrderParameter(operator)
+function construct_scalar_order_parameter(operator::ITensor; key::Union{Symbol, Nothing} = nothing)
+    return OperatorOrderParameter(operator, key)
 end
 
-function construct_scalar_order_parameter(settings::ProblemSettings, operator::ITensor)
+function construct_scalar_order_parameter(
+    settings::ProblemSettings, operator::ITensor;
+    key::Union{Symbol, Nothing} = nothing
+)
     momentum_indices = get_momentum_indices(settings.momentum_grid)
 
     filled_operator = operator
@@ -18,5 +21,5 @@ function construct_scalar_order_parameter(settings::ProblemSettings, operator::I
         end
     end
 
-    return OperatorOrderParameter(filled_operator)
+    return OperatorOrderParameter(filled_operator, key)
 end

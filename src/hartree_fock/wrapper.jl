@@ -1,6 +1,7 @@
 using ..BandHartreeFock: HFProblem, memoize_dict!, NoInteraction
 using .Utils
 using .Utils: get_noninteracting_bands
+using .OrderParameters
 
 function get_interacting_state(problem::HFProblem{D, MG, P}, solver_settings::SolverSettings) where
     {D, MG <: MomentumGrid{D}, P <: NoInteraction}
@@ -32,11 +33,18 @@ end
 
 function get_interacting_result(
     problem::HFProblem, solver_settings::SolverSettings{NaiveSCF};
-    store_ρs::Union{Bool, Int} = false
+    store_ρs::Union{Bool, Int} = false,
+    store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
+    logging::Bool = true
 )
     result = memoize_dict!(problem.cache, :interacting_result, solver_settings.key) do
         println("No cache found, recomputing...")
-        result = naive_SCF(problem, solver_settings.method; store_ρs)
+        result = naive_SCF(
+            problem, solver_settings.method;
+            store_ρs = store_ρs,
+            store_order_params = store_order_params,
+            logging = logging
+        )
         return result
     end
 

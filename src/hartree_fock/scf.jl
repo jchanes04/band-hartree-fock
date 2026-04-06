@@ -1,7 +1,8 @@
 using ITensors, Parameters, Distances
 using ..BandHartreeFock
-using ..BandHartreeFock: AbstractInteraction, HartreeTreatment, UniformMomentum, FoldedMomentum, MomentumGrid
+using ..BandHartreeFock: AbstractInteraction, HartreeTreatment, UniformMomentum, FoldedMomentum, MomentumGrid, OrderParameter
 using .Utils
+using .OrderParameters
 
 function iterate_ρ_tens(
     hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{D, MG, P, HT, MS};
@@ -123,7 +124,9 @@ end
 
 function naive_SCF(
     problem::HFProblem, method::NaiveSCF;
-    store_ρs::Union{Bool, Int} = false, logging::Bool = true
+    store_ρs::Union{Bool, Int} = false,
+    store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
+    logging::Bool = true
 )
     @unpack ρ0, filling_frac, μ, termwise_tol, max_iter, mix_frac = method
     @unpack momentum_grid, iorbs = problem.settings
@@ -160,19 +163,39 @@ function naive_SCF(
 
     if store_ρs === true
         save_ρs = true
-        save_points = nothing
+        save_ρ_points = nothing
         ρ_trace = Vector{Union{ITensor, Nothing}}(nothing, max_iter + 1)
     elseif store_ρs !== false && store_ρs !== 0
         save_ρs = true
-        save_points = Int.(round.(collect{Vector{Float64}}(range(1, max_iter; length=store_ρs))))
+        save_ρ_points = round.(Int, LinRange(1, max_iter, store_ρs))
         ρ_trace = Vector{Union{ITensor, Nothing}}(nothing, store_ρs)
     else
         save_ρs = false
         ρ_trace = nothing
     end
 
+    if store_order_params === nothing
+        order_param_vals = nothing
+        order_param_vec = nothing
+        save_order_params = false
+    elseif store_order_params isa Tuple
+        save_order_params = true
+        save_order_param_points = round.(Int, LinRange(1, max_iter, store_order_params[2]))
+        order_param_vals = Array{Union{ComplexF64, Nothing}}(nothing, (length(store_order_params[1]), store_order_params[2]))
+        order_param_vec = collect(store_order_params[1])
+    else
+        save_order_params = true
+        save_order_param_points = nothing
+        order_param_vals = Array{Union{ComplexF64, Nothing}}(nothing, (length(store_order_params), max_iter + 1))
+        order_param_vec = collect(store_order_params)
+    end
+
     if save_ρs
         ρ_trace[1] = ρ0
+    end
+
+    if save_order_params
+        order_param_vals[:, 1] = map(op -> op(problem, ρ0), order_param_vec)
     end
 
     ρ = ρ0
@@ -191,8 +214,21 @@ function naive_SCF(
         counter += 1
         error = norm(ρ_new - ρ_old)
         termwise_error_list[counter] = error / N_entries
-        if save_ρs && (save_points === nothing || counter in save_points)
-            ρ_trace[counter + 1] = ρ
+        if save_ρs && save_ρ_points === nothing
+            ρ_trace[counter] = ρ
+        elseif save_ρs && counter in save_ρ_points
+            save_index = findfirst(==(counter), save_ρ_points)
+            ρ_trace[save_index] = ρ
+        end
+
+        if save_order_params && (save_order_param_points === nothing || counter in save_order_param_points)
+            if save_order_param_points === nothing
+                save_index = counter
+            else
+                save_index = findfirst(==(counter), save_order_param_points)
+            end
+
+            order_param_vals[:, save_index] = map(op -> op(problem, ρ), order_param_vec)
         end
 
         if logging
@@ -210,6 +246,13 @@ function naive_SCF(
         end
     end
 
+    if save_order_params
+        first_missing_order_param_index = findfirst(isnothing, order_param_vals[1, :])
+        if first_missing_order_param_index !== nothing
+            order_param_vals = order_param_vals[:, 1:first_missing_order_param_index-1]
+        end
+    end
+
     first_missing_error_index = findfirst(isnothing, termwise_error_list)
     if first_missing_error_index !== nothing
         termwise_error_list = termwise_error_list[1:first_missing_error_index-1]
@@ -221,7 +264,9 @@ function naive_SCF(
         n_iter = counter,
         errors = termwise_error_list,
         energies = nothing,
-        ρ_trace = ρ_trace
+        ρ_trace = ρ_trace,
+        order_param_trace = order_param_vals,
+        order_params = order_param_vec
     )
 
     return result

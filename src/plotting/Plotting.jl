@@ -4,12 +4,15 @@ using ..BandHartreeFock: ProblemSettings, HFProblem
 import ..Utils
 import ..HartreeFock
 import ..Analysis
+import ..OrderParameters
 
 include("interface.jl")
 
 include("plot_utils.jl")
 include("noninteracting_bands.jl")
 include("interacting_bands.jl")
+include("order_params.jl")
+include("convergence.jl")
 
 export
     plot_bands_along_slice,
@@ -20,6 +23,7 @@ export
     plot_3d_band_structure,
     plot_chern_heatmap,
     plot_simple_chern_heatmap,
-    plot_bands_along_grid_slice
+    plot_bands_along_grid_slice,
+    plot_order_param_trace
 
 end # module
