@@ -140,76 +140,95 @@ function plot_bands_along_kaxis(
 end
 
 function plot_filled_states_plane(
-    problem::HFProblem, solver_settings::SolverSettings, fixed_index::Pair{Index{Int64}, Int64}, filling_frac::Float64;
-    band_num::Int64 = 1, occ_plot_kwargs::NamedTuple=NamedTuple()
+    problem::HFProblem, solver_settings::SolverSettings, filling_frac::Float64;
+    band_num::Int64 = 1, plot_kwargs::NamedTuple=NamedTuple(), T::Number = 0.01
 )
-    @unpack ikx, iky, ikz, iorbs, momentum_grid = problem.settings
+    @unpack momentum_grid, iorbs = problem.settings
+    momentum_indices = get_momentum_indices(momentum_grid)
+    if length(momentum_indices) != 2
+        throw(ErrorException("2D filled state plotting is only implemented for 2D systems."))
+    end
+    ikx, iky = momentum_indices
 
     states_per_k = prod(dim, values(iorbs))
-    T = 1
-    
-    k_grid_points, k_values, fixed_kval, axis_titles = get_plane_scatterpoints(fixed_index, problem.settings)
-    
+    num_gridpoints = mapreduce(dim, *, momentum_indices)
+
     energies, _ = get_interacting_bands(problem, solver_settings)
 
-    num_filled_states = filling_frac * dim(ikx) * dim(iky) * dim(ikz) * states_per_k
-    μ = find_μ(energies, num_filled_states, T=0.1)
-    iband = uniqueind(energies, (ikx, iky, ikz))
+    num_filled_states = filling_frac * num_gridpoints * states_per_k
+    μ = find_μ(energies, num_filled_states, T=T)
+    iband = uniqueind(energies, momentum_indices)
     occupancy_tens = map(x -> n_F(x, μ, T), energies * onehot(iband => band_num))
-    occupancies = [occupancy_tens[
-        ikx => ikx_val,
-        iky => iky_val,
-        ikz => ikz_val
-    ] for (ikx_val, iky_val, ikz_val) in k_values]
 
-    horizontal_coords = getindex.(k_grid_points, 1)
-    vertical_coords = getindex.(k_grid_points, 2)
+    kxs = Float64[]
+    kys = Float64[]
+    occupancies = Float64[]
+    
+    for (ik_vals, k) in get_momentum_gridpoints(momentum_grid)
+        ikx_val, iky_val = ik_vals
+        kx, ky = k
+        push!(kxs, kx)
+        push!(kys, ky)
+
+        occ = occupancy_tens[
+            ikx => ikx_val,
+            iky => iky_val
+        ]
+        push!(occupancies, occ)
+    end
+
     occ_plot = scatter(
-        horizontal_coords, vertical_coords;
+        kxs, kys;
         alpha=occupancies, c=:blue, labels=false,
-        title="Occupied states: $(fixed_kval[1])=$(fixed_kval[2]), band $band_num",
-        xlabel=axis_titles[1],
-        ylabel=axis_titles[2],
-        occ_plot_kwargs...
+        title="Interacting Occupied states: band $band_num",
+        plot_kwargs...
     )
     
     return occ_plot
 end
 
-# TODO
-# function plot_μ_occupied_states_plane(
-#     problem::HFProblem, fixed_index::Pair{Index{Int64}, Int64}, μ::Real;
-#     band_num::Int64 = 1, occ_plot_kwargs::NamedTuple=NamedTuple()
-# )
-#     @unpack ikx, iky, ikz, kx_grid, ky_grid, kz_grid = problem.settings
+function plot_μ_occupied_states_plane(
+    problem::HFProblem, solver_settings::SolverSettings, μ::Real;
+    band_num::Int64 = 1, plot_kwargs::NamedTuple=NamedTuple(), T::Number = 0.01
+)
+    @unpack momentum_grid, iorbs = problem.settings
+    momentum_indices = get_momentum_indices(momentum_grid)
+    if length(momentum_indices) != 2
+        throw(ErrorException("2D filled state plotting is only implemented for 2D systems."))
+    end
+    ikx, iky = momentum_indices
 
-#     T = 1
-    
-#     k_grid_points, k_values, fixed_kval, axis_titles = get_plane_scatterpoints(fixed_index, problem.settings)
-    
-#     energies, _ = get_noninteracting_bands(problem)
-    
-#     iband = uniqueind(energies, (ikx, iky, ikz))
-#     occupancy_tens = map(x -> n_F(x, μ, T), energies * onehot(iband => band_num))
-#     occupancies = [occupancy_tens[
-#         ikx => ikx_val,
-#         iky => iky_val,
-#         ikz => ikz_val
-#     ] for (ikx_val, iky_val, ikz_val) in k_values]
+    energies, _ = get_interacting_bands(problem, solver_settings)
 
-#     horizontal_coords = getindex.(k_grid_points, 1)
-#     vertical_coords = getindex.(k_grid_points, 2)
-#     occ_plot = scatter(
-#         horizontal_coords, vertical_coords;
-#         alpha=occupancies, c=:blue, labels=false,
-#         title="Occupied states: $(fixed_kval[1])=$(fixed_kval[2]), band $band_num",
-#         xlabel=axis_titles[1],
-#         ylabel=axis_titles[2],
-#         occ_plot_kwargs...
-#     )
+    iband = uniqueind(energies, momentum_indices)
+    occupancy_tens = map(x -> n_F(x, μ, T), energies * onehot(iband => band_num))
 
-#     return occ_plot
-# end
+    kxs = Float64[]
+    kys = Float64[]
+    occupancies = Float64[]
+    
+    for (ik_vals, k) in get_momentum_gridpoints(momentum_grid)
+        ikx_val, iky_val = ik_vals
+        kx, ky = k
+        push!(kxs, kx)
+        push!(kys, ky)
+
+        occ = occupancy_tens[
+            ikx => ikx_val,
+            iky => iky_val
+        ]
+        push!(occupancies, occ)
+    end
+
+    occ_plot = scatter(
+        kxs, kys;
+        alpha=occupancies, c=:blue, labels=false,
+        title="Interacting Occupied states: band $band_num",
+        plot_kwargs...
+    )
+    
+    return occ_plot
+end
 
 function plot_3d_band_structure(
     problem::HFProblem, solver_settings::SolverSettings;
