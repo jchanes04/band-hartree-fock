@@ -71,7 +71,7 @@ function plot_bands_along_grid_slice(
 
     # Default to halfway along each index (closest gridpoint to Γ point)
     if fixed_index_vals === nothing
-        fixed_index_vals = Tuple(div(dim(curr_index), 2) for curr_index in momentum_indices)
+        fixed_index_vals = Tuple(div(dim(curr_index)+1, 2) for curr_index in momentum_indices)
     end
     ik_slice = [
         ntuple(
