@@ -9,12 +9,14 @@ function plot_bands_along_slice_aligned(
     problem::HFProblem{D, MG, P, HT, MS}, solver_settings::SolverSettings, ik_slice::Vector{NTuple{D, Int64}};
     plot_kwargs::NamedTuple=NamedTuple(),
     horiz_axis_vals::AbstractVector = 1:length(ik_slice),
-    band_nums::Union{AbstractVector{Int}, Nothing} = nothing
+    band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    band_color_operator::Union{ITensor, Nothing} = nothing
 ) where {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
-    @unpack momentum_grid, = problem.settings
+    @unpack momentum_grid, iorbs = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
+    iorbs_p = map(prime, iorbs)
     
-    energies, _ = get_interacting_bands(problem, solver_settings)
+    energies, wv = get_interacting_bands(problem, solver_settings)
     iband = uniqueind(energies, momentum_indices)
 
     energy_tensors = [
@@ -29,6 +31,42 @@ function plot_bands_along_slice_aligned(
         for tens in energy_tensors
     ]
 
+    if band_color_operator !== nothing
+        if length(commoninds(band_color_operator, (iorbs..., iorbs_p...))) != 2*length(iorbs)
+            throw(ErrorException("Band color operator is missing indices"))
+        end
+
+        if length(inds(band_color_operator)) > 2*length(iorbs)
+            throw(ErrorException("Band color operator has too many indices"))
+        end
+
+        pointwise_wvs = [
+            wv * onehots(momentum_indices, ik_vals)
+            for ik_vals in ik_slice
+        ]
+        orb_wvs = [
+            [
+                tens * onehot(iband => iband_val)
+                for iband_val in eachval(iband)
+            ]
+            for tens in pointwise_wvs
+        ]
+
+        z_vals = [
+            [
+                real(scalar(
+                    orb_wv * band_color_operator * conj(replaceinds(orb_wv, (iorbs...,), (iorbs_p...,)))
+                ))
+                for orb_wv in orb_wv_list
+            ]
+            for orb_wv_list in orb_wvs
+        ]
+
+        line_z = stack(z_vals, dims=1)
+    else
+        line_z = nothing
+    end
+
     bands = transpose(reduce(hcat, energy_lists))
     if band_nums === nothing
         filtered_bands = bands
@@ -40,7 +78,8 @@ function plot_bands_along_slice_aligned(
         horiz_axis_vals,
         filtered_bands;
         legends=false, c=:red, ylabel="Energy",
-        title="Bands along slice", plot_kwargs...
+        title="Bands along slice", line_z = line_z,
+        plot_kwargs...
     )
     return bandplot
 end
@@ -58,6 +97,7 @@ function plot_bands_along_grid_slice(
     problem::HFProblem{D}, solver_settings::SolverSettings, grid_index::Int;
     fixed_index_vals::Union{NTuple{D, Int}, Nothing} = nothing,
     band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    band_color_operator::Union{ITensor, Nothing} = nothing,
     plot_kwargs::NamedTuple=NamedTuple()
 ) where D
     @unpack momentum_grid, = problem.settings
@@ -85,6 +125,7 @@ function plot_bands_along_grid_slice(
         problem, solver_settings, ik_slice;
         plot_kwargs=plot_kwargs,
         band_nums=band_nums,
+        band_color_operator=band_color_operator,
         horiz_axis_vals=chosen_slice_grid
     )
         
