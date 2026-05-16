@@ -94,6 +94,7 @@ end
 mutable struct HFCache{D}
     momentum_folding::Union{MomentumFolding{D}, Nothing}
     noninteracting_spectrum_at_k::Dict{NTuple{D, Int}, Vector{Float64}}
+    noninteracting_state_at_k::Dict{NTuple{D, Int}, ITensor}
     noninteracting_bands::Union{Tuple{ITensor, ITensor}, Nothing}
     interacting_spectrum_at_k::Dict{Symbol, Dict{NTuple{D, Int}, Vector{Float64}}}
     interacting_bands::Dict{Symbol, Tuple{ITensor, ITensor}}

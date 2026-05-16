@@ -49,3 +49,12 @@ end
 function get_grid_basis(grid::RectangularGrid)
     return grid.grid_basis
 end
+
+function permutation_tensor(iperm::Index, inew::Index, perm::Vector{Int})
+    result = ITensor(inew, iperm)
+    for (newpos, oldpos) in enumerate(permutation_positions)
+        result[inew => newpos, iperm = oldpos] = 1.0
+    end
+
+    return result
+end
