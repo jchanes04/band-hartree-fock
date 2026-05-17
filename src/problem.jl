@@ -201,6 +201,7 @@ function HFProblem(;
     cache = HFCache{D}(
         nothing, # momentum_folding
         Dict{NTuple{D, Int}, Vector{Float64}}(), # noninteracting_spectrum_at_k
+        Dict{NTuple{D, Int}, ITensor}(), # noninteracting_state_at_k
         nothing, # noninteracting_bands
         Dict{Symbol, Dict{NTuple{D, Int}, Vector{Float64}}}(), # interacting_spectrum_at_k
         Dict{Symbol, Tuple{ITensor, ITensor}}(), # interacting_bands

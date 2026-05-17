@@ -88,10 +88,10 @@ function diagonalize_hamiltonian(problem::HFProblem, H::ITensor)
 
         # Insert this k's data into the big tensors
         D_unsorted = ITensor(store(D).data, iband_unsorted)
-        permutation_positions = sortperm(D_unsorted)
+        permutation_positions = sortperm(real.(store(D).data))
         permutation_tens = permutation_tensor(iband_unsorted, iband, permutation_positions)
 
-        energies += one_index_D * permutation_tens * onehots(momentum_indices, ik_vals)
+        energies += D_unsorted * permutation_tens * onehots(momentum_indices, ik_vals)
         P_sorted = P_unsorted * permutation_tens
         eigenwavefunctions += swapinds(P_sorted, iorbs_p, iorbs) * onehots(momentum_indices, ik_vals)
     end

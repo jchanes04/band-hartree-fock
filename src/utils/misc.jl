@@ -52,8 +52,8 @@ end
 
 function permutation_tensor(iperm::Index, inew::Index, perm::Vector{Int})
     result = ITensor(inew, iperm)
-    for (newpos, oldpos) in enumerate(permutation_positions)
-        result[inew => newpos, iperm = oldpos] = 1.0
+    for (newpos, oldpos) in enumerate(perm)
+        result[inew => newpos, iperm => oldpos] = 1.0
     end
 
     return result
