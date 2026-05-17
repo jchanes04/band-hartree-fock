@@ -96,7 +96,7 @@ function plot_μ_occupied_states_plane(
 end
 
 function plot_filled_fermi_surface(
-    problem::HFProblem, filling_frac::Float64;
+    problem::HFProblem, solver_settings::SolverSettings, filling_frac::Float64;
     band_num::Int64 = 1, plot_kwargs::NamedTuple=NamedTuple(), T::Number = 0.01
 )
     @unpack momentum_grid, iorbs = problem.settings
@@ -176,7 +176,7 @@ function plot_filled_fermi_surface(
 end
 
 function plot_μ_occupied_fermi_surface(
-    problem::HFProblem, μ::Real;
+    problem::HFProblem, solver_settings::SolverSettings, μ::Real;
     band_num::Int64 = 1, plot_kwargs::NamedTuple=NamedTuple(), T::Number = 0.01
 )
     @unpack momentum_grid, iorbs = problem.settings
