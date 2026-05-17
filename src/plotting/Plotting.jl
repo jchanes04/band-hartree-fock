@@ -11,6 +11,8 @@ include("interface.jl")
 include("plot_utils.jl")
 include("noninteracting_bands.jl")
 include("interacting_bands.jl")
+include("noninteracting_occupancy.jl")
+include("interacting_occupancy.jl")
 include("order_params.jl")
 include("convergence.jl")
 
@@ -18,6 +20,7 @@ export
     plot_bands_along_slice,
     plot_bands_along_kaxis,
     plot_filled_states_plane,
+    plot_filled_fermi_surface,
     plot_μ_occupied_states_plane,
     get_plane_scatterpoints,
     plot_3d_band_structure,
