@@ -82,6 +82,7 @@ abstract type OrderParameter end
 @with_kw struct HFResult
     ρ_final::ITensor
     converged::Bool
+    preloaded::Bool
     n_iter::Int
     errors::Vector{Float64}
     energies::Union{Nothing, Vector{Float64}}

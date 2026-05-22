@@ -8,6 +8,7 @@ import ..OrderParameters
 include("interface.jl")
 
 include("method.jl")
+include("preload.jl")
 include("scf.jl")
 include("wrapper.jl")
 
@@ -16,7 +17,10 @@ export
     get_interacting_result,
     get_interacting_state,
     get_interacting_bands,
+    preload_result,
+    replace_ρ_indices_by_tag,
     NaiveSCF,
+    FetchPreload,
     HFMethod,
     SolverSettings,
     OrderParameter

@@ -51,7 +51,28 @@ function get_interacting_result(
     return result
 end
 
+function get_interacting_result(
+    problem::HFProblem, solver_settings::SolverSettings{FetchPreload};
+    store_ρs::Union{Bool, Int} = false,
+    store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
+    logging::Bool = true
+)
+    result = memoize_dict!(problem.cache, :interacting_result, solver_settings.key) do
+        println("No cache found, recomputing...")
+        
+        throw(ErrorException("No cache entry found with method FetchPreload"))
+    end
+
+    return result
+end
+
 function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{NaiveSCF})
+    result = get_interacting_result(problem, solver_settings)
+
+    return result.ρ_final
+end
+
+function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{FetchPreload})
     result = get_interacting_result(problem, solver_settings)
 
     return result.ρ_final
@@ -85,7 +106,6 @@ function get_interacting_bands(problem::HFProblem{D, MG, P, HT, MS}, solver_sett
     {D, MG <: MomentumGrid{D}, P <: CentralInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     bands = memoize_dict!(problem.cache, :interacting_bands, solver_settings.key) do
         @unpack momentum_grid, iorbs = problem.settings
-        momentum_indices = get_momentum_indices(momentum_grid)
 
         ρ = get_interacting_state(problem, solver_settings)
 		

@@ -261,6 +261,7 @@ function naive_SCF(
     result = HFResult(
         ρ_final = ρ,
         converged = (counter == max_iter),
+        preloaded = false,
         n_iter = counter,
         errors = termwise_error_list,
         energies = nothing,
