@@ -1,6 +1,7 @@
 module Analysis
 
 import ..Utils
+import ..HartreeFock
 
 include("interface.jl")
 
