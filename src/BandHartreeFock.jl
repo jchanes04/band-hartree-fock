@@ -23,6 +23,7 @@ export
     FoldedMomentum,
     ContinuumDomain,
     LatticeBZ,
-    OrderParameter
+    OrderParameter,
+    remove_interacting_cache_entry!
 
 end # module
