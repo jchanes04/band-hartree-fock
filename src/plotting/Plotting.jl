@@ -24,8 +24,8 @@ export
     plot_μ_occupied_states_plane,
     get_plane_scatterpoints,
     plot_3d_band_structure,
-    plot_chern_heatmap,
-    plot_simple_chern_heatmap,
+    plot_berry_curvature,
+    plot_simple_berry_curvature,
     plot_bands_along_grid_slice,
     plot_order_param_trace
 

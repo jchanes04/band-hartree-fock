@@ -330,7 +330,7 @@ function plot_3d_band_structure_orthog(
     return plt
 end
 
-function plot_chern_heatmap(
+function plot_berry_curvature(
     problem::HFProblem;
     band_selection::BandSelection = FixedBandSelection([1]),
     plot_kwargs::NamedTuple=NamedTuple()
@@ -339,7 +339,7 @@ function plot_chern_heatmap(
 
     momentum_indices = get_momentum_indices(momentum_grid)
     if length(momentum_indices) != 2
-        throw(ErrorException("3D band plotting is only implemented for 2D systems."))
+        throw(ErrorException("Berry curvature plotting is only implemented for 2D systems."))
     end
 
     _, field_matrix = compute_chern_number(problem, band_selection)
@@ -444,7 +444,7 @@ function plot_chern_heatmap(
     return plt
 end
 
-function plot_simple_chern_heatmap(
+function plot_simple_berry_curvature(
     problem::HFProblem;
     band_selection::BandSelection = FixedBandSelection([1]),
     plot_kwargs::NamedTuple=NamedTuple()

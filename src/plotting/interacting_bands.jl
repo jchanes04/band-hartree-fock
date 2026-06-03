@@ -3,6 +3,8 @@ using ..BandHartreeFock
 using ..BandHartreeFock: AbstractInteraction, HartreeTreatment, UniformMomentum, FoldedMomentum, MomentumGrid
 using .Utils
 using .HartreeFock: SolverSettings, get_interacting_bands
+using .Analysis
+using .Analysis: BandSelection, compute_multiplet_indices
 
 # Plot without interpolation when slice aligns with gridpoints
 function plot_bands_along_slice_aligned(
@@ -374,4 +376,34 @@ function plot_3d_band_structure_orthog(
     return plt
 end
 
+function plot_simple_berry_curvature(
+    problem::HFProblem, solver_settings::SolverSettings;
+    band_selection::BandSelection = FixedBandSelection([1]),
+    plot_kwargs::NamedTuple=NamedTuple()
+)
+    @unpack momentum_grid, = problem.settings
+
+    momentum_indices = get_momentum_indices(momentum_grid)
+    if length(momentum_indices) != 2
+        throw(ErrorException("Berry curvature plotting is only implemented for 2D systems."))
+    end
+
+    _, field_matrix = compute_chern_number(problem, solver_settings, band_selection)
+
+    plt = plot(; legend=false)
+
+    heatmap!(
+        field_matrix;
+        plot_kwargs...
+    )
+
+    band_nums = compute_multiplet_indices(problem, band_selection)
+    band_nums_str = join(band_nums, ",")
+
+    xlabel!(plt, "k1")
+    ylabel!(plt, "k2")
+    title!(plt, "Berry Curvature: Bands $band_nums_str")
+
+    return plt
+end
 
