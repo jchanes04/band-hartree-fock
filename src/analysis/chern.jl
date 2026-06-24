@@ -1,7 +1,7 @@
 using ITensors, Parameters, LinearAlgebra, Random
 
 using ..BandHartreeFock
-using ..BandHartreeFock: AbstractInteraction, HartreeTreatment, RectangularGrid, UniformMomentum, ProblemSettings, HFProblem
+using ..BandHartreeFock: AbstractInteraction, HartreeTreatment, ParallelogramGrid, UniformMomentum, ProblemSettings, HFProblem
 
 using .Utils
 using .HartreeFock
@@ -35,7 +35,7 @@ function link_variable(ibandm::Index, state1::ITensor, state2::ITensor)
 end
 
 function compute_chern_number(problem::HFProblem{D, MG, P, HT, MS}, bands::BandSelection) where
-    {D, MG <: RectangularGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+    {D, MG <: ParallelogramGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_grid, = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
 
@@ -69,7 +69,7 @@ function compute_chern_number(problem::HFProblem{D, MG, P, HT, MS}, bands::BandS
 end
 
 function compute_chern_number(problem::HFProblem{D, MG, P, HT, MS}, solver_settings::SolverSettings, bands::BandSelection) where
-    {D, MG <: RectangularGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+    {D, MG <: ParallelogramGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_grid, = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
 

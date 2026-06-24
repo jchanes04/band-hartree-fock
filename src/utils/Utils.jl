@@ -1,13 +1,26 @@
 module Utils
 
 using ..BandHartreeFock
-using ..BandHartreeFock: ProblemSettings, NoHartree, NeutralizingBackground, FullHartree, AbstractInteraction, RectangularGrid, HartreeTreatment, MomentumFolding, UniformMomentum, FoldedMomentum, HFProblem, CentralInteraction
+using ..BandHartreeFock: ProblemSettings,
+    NoHartree,
+    NeutralizingBackground,
+    FullHartree,
+    AbstractInteraction,
+    ParallelogramGrid,
+    TriangularGrid,
+    HartreeTreatment,
+    MomentumFolding,
+    UniformMomentum,
+    FoldedMomentum,
+    HFProblem,
+    CentralInteraction
 
 include("interface.jl")
 
 include("misc.jl")
 include("folding.jl")
 include("problem_setup.jl")
+include("gridding.jl")
 include("noninteracting_bands.jl")
 include("interacting_bands.jl")
 include("tensor_construction.jl")
@@ -26,13 +39,15 @@ export get_noninteracting_spectrum_at_k,
     construct_unfolded_density_matrix_tensor,
     compute_fock_tensor,
     compute_hartree_tensor,
-    construct_rectangular_grid,
+    construct_parallelogram_grid,
+    construct_triangular_grid,
     get_RBZ,
     get_folding_tensor,
     get_folding_indices,
     get_momentum_gridpoints,
     get_momentum_indices,
     get_grid_basis,
+    get_triangular_neighbor_indices,
     permutation_tensor,
     unfold_HF_tensor,
     wrap_to_BZ

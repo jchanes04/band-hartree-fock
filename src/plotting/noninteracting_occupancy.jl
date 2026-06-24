@@ -106,8 +106,8 @@ function plot_filled_fermi_surface(
     end
     ikx, iky = momentum_indices
 
-    if !(momentum_grid isa RectangularGrid)
-        throw(ErrorException("Fermi surface contour computation not implemented for non-rectangular grids"))
+    if !(momentum_grid isa ParallelogramGrid)
+        throw(ErrorException("Fermi surface contour computation not implemented for non-parallelogram grids"))
     end
 
     states_per_k = prod(dim, values(iorbs))
@@ -186,8 +186,8 @@ function plot_μ_occupied_fermi_surface(
     end
     ikx, iky = momentum_indices
 
-    if !(momentum_grid isa RectangularGrid)
-        throw(ErrorException("Fermi surface contour computation not implemented for non-rectangular grids"))
+    if !(momentum_grid isa ParallelogramGrid)
+        throw(ErrorException("Fermi surface contour computation not implemented for non-parallelogram grids"))
     end
 
     energies, _ = get_noninteracting_bands(problem)

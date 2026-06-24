@@ -1,6 +1,6 @@
 module Plotting
 
-using ..BandHartreeFock: ProblemSettings, HFProblem
+using ..BandHartreeFock: ProblemSettings, HFProblem, TriangularGrid
 import ..Utils
 import ..HartreeFock
 import ..Analysis

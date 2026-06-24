@@ -26,15 +26,23 @@ struct ContinuumDomain{D} <: MomentumDomain{D} end
 A rectangular/parallelogram grid with evenly spaced gridpoints.
 
 This struct should generally not be constructed directly in user-side code.
-Instead, use the [`construct_rectangular_grid`](@ref BandHartreeFock.Utils.construct_rectangular_grid) function to create the grid.
+Instead, use the [`construct_parallelogram_grid`](@ref BandHartreeFock.Utils.construct_parallelogram_grid) function to create the grid.
 """
-struct RectangularGrid{MD <: MomentumDomain, D} <: MomentumGrid{D}
+struct ParallelogramGrid{MD <: MomentumDomain, D} <: MomentumGrid{D}
     domain::MD
     indices::NTuple{D, Index}
     grid_k_points::Vector{SVector{D, Float64}}
     grid_index_points::Vector{NTuple{D, Int}}
     wrap_edges::Bool
     grid_basis::NTuple{D, SVector{D, Float64}}
+end
+
+struct TriangularGrid{MD <: MomentumDomain, D} <: MomentumGrid{D}
+    domain::MD
+    index::Index
+    num_layers::Int
+    k_spacing::Float64
+    grid_k_points::Vector{SVector{D, Float64}}
 end
 
 struct CutoffGrid{D} <: MomentumGrid{D}

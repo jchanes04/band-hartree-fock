@@ -2,13 +2,13 @@ using StaticArrays
 using ..BandHartreeFock
 using ..BandHartreeFock: MomentumDomain, ContinuumDomain
 
-function construct_rectangular_grid(
+function construct_parallelogram_grid(
     domain::MD, num_points::NTuple{D, Int};
     k_rads::Union{NTuple{D, Float64}, Nothing} = nothing,
     grid_basis::Union{NTuple{D, SVector{D, Float64}}, Nothing} = nothing
 ) where {D, MD <: MomentumDomain}
     if domain isa ContinuumDomain && grid_basis === nothing
-        throw(ErrorException("Continuum domain rectangular grids require a grid basis since the Brillouin zone is not defined"))
+        throw(ErrorException("Continuum domain parallelogram grids require a grid basis since the Brillouin zone is not defined"))
     end
 
     indices = Tuple(Index(n, "ikμ$i") for (i, n) in enumerate(num_points))
@@ -46,7 +46,52 @@ function construct_rectangular_grid(
     end
 
     wrap_edges = k_rads === nothing && domain isa LatticeBZ
-    return RectangularGrid(domain, indices, k_points, index_points, wrap_edges, Tuple(new_grid_basis))
+    return ParallelogramGrid(domain, indices, k_points, index_points, wrap_edges, Tuple(new_grid_basis))
+end
+
+function construct_triangular_grid(
+    domain::MD, num_layers::Int, k_spacing::Float64
+) where {MD <: MomentumDomain}
+    num_gridpoints = 1 + 3 * num_layers * (num_layers + 1) 
+    grid_index = Index(num_gridpoints, "ik")
+
+    k_points = Vector{SVector{2,Float64}}(undef, num_gridpoints)
+    k_points[1] = SVector{2, Float64}([0.0, 0.0])
+    
+    # Points wrap counterclockwise with increasing side_point_num
+    point_idx = 2
+    for layer_length in 1:num_layers
+        for side_point_num in 1:layer_length
+            k_points[point_idx] = SVector{2, Float64}([
+                layer_length * k_spacing - 0.5 * k_spacing * (side_point_num-1),
+                sqrt(3)/2 * k_spacing * (side_point_num-1)
+            ])
+            k_points[point_idx + 1] = SVector{2, Float64}([
+                0.5 * layer_length * k_spacing - k_spacing * (side_point_num-1),
+                sqrt(3)/2 * layer_length * k_spacing
+            ])
+            k_points[point_idx + 2] = SVector{2, Float64}([
+                -0.5 * layer_length * k_spacing - 0.5 * k_spacing * (side_point_num-1),
+                sqrt(3)/2 * layer_length * k_spacing - sqrt(3)/2 * k_spacing * (side_point_num-1)
+            ])
+            k_points[point_idx + 3] = SVector{2, Float64}([
+                -1 * layer_length * k_spacing + 0.5 * k_spacing * (side_point_num-1),
+                -sqrt(3)/2 * k_spacing * (side_point_num-1)
+            ])
+            k_points[point_idx + 4] = SVector{2, Float64}([
+                -0.5 * layer_length * k_spacing + k_spacing * (side_point_num-1),
+                -sqrt(3)/2 * layer_length * k_spacing
+            ])
+            k_points[point_idx + 5] = SVector{2, Float64}([
+                0.5 * layer_length * k_spacing + 0.5 * k_spacing * (side_point_num-1),
+                -sqrt(3)/2 * layer_length * k_spacing + sqrt(3)/2 * k_spacing * (side_point_num-1)
+            ])
+
+            point_idx += 6
+        end
+    end
+
+    return TriangularGrid(domain, grid_index, num_layers, k_spacing, k_points)
 end
 
 function construct_cutoff_grid(domain::MD, dimension::Int, cutoff::Float64, num_points::Int) where {MD <: ContinuumDomain}

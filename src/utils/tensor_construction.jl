@@ -131,7 +131,6 @@ function construct_unfolded_density_matrix_tensor(problem::HFProblem, wavefuncti
     return ρ
 end
 
-# TODO: evaluate whether this is necessary?
 function construct_central_interaction(ft_potential::Function, settings::ProblemSettings)
     @unpack momentum_grid, = settings
     momentum_indices = get_momentum_indices(momentum_grid)

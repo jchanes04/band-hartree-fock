@@ -22,10 +22,10 @@ ft_potential(q) -> C / q^2
 function construct_central_interaction end
 
 """
-    construct_rectangular_grid(domain::MomentumDomain, num_points::NTuple{D, Int})
-    construct_rectangular_grid(domain::MomentumDomain, num_points::NTuple{D, Int}; [k_rads::NTuple{D, Float64}], [grid_basis::NTuple{D, SVector{D, Float64}}])
+    construct_parallelogram_grid(domain::MomentumDomain, num_points::NTuple{D, Int})
+    construct_parallelogram_grid(domain::MomentumDomain, num_points::NTuple{D, Int}; [k_rads::NTuple{D, Float64}], [grid_basis::NTuple{D, SVector{D, Float64}}])
 
-Construct an instance of [`RectangularGrid`](@ref) with the given settings.
+Construct an instance of [`ParallelogramGrid`](@ref) with the given settings.
 
 If `domain` is a `LatticeBZ`, then the default behavior is to use a parallelogram grid with axes parallel
 to the reciprocal lattice vectors that spans the entire FBZ. `grid_basis` specifies the reciprocal lattice
@@ -37,7 +37,7 @@ In the default `LatticeBZ` behavior, only one of two opposite "edges" of the gri
 since the FBZ forms a torus topologically and two opposite edges are really the same set of points. In all other
 cases, this condition is not assumed to be satisfied and all edges are populated with gridpoints.
 """
-function construct_rectangular_grid end
+function construct_parallelogram_grid end
 
 """
     get_momentum_indices(momentum_grid::MomentumGrid)

@@ -1,5 +1,5 @@
 using Plots, ITensors, Parameters, Printf, StaticArrays, ScatteredInterpolation
-using ..BandHartreeFock: RectangularGrid
+using ..BandHartreeFock: ParallelogramGrid
 # using .Utils: get_noninteracting_bands, get_noninteracting_spectrum_at_k, find_μ, n_F, get_momentum_gridpoints
 using .Utils
 using .Analysis
@@ -70,12 +70,12 @@ end
 
 # Plot along a grid-basis aligned slice
 function plot_bands_along_grid_slice(
-    problem::HFProblem{D}, grid_index::Int;
+    problem::HFProblem{D, MG}, grid_index::Int;
     fixed_index_vals::Union{NTuple{D, Int}, Nothing} = nothing,
     band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
     band_color_operator::Union{ITensor, Nothing} = nothing,
     plot_kwargs::NamedTuple=NamedTuple()
-) where D
+) where {D, MG <: ParallelogramGrid}
     @unpack momentum_grid, = problem.settings
 
     momentum_indices = get_momentum_indices(momentum_grid)
@@ -168,7 +168,7 @@ function plot_3d_band_structure(
     end
     ikx, iky = momentum_indices
 
-    if momentum_grid isa RectangularGrid
+    if momentum_grid isa ParallelogramGrid
         grid_basis = get_grid_basis(momentum_grid)
         orthog = all(
             dot(grid_basis[i], grid_basis[j])/(norm(grid_basis[i]) * norm(grid_basis[j])) < 1e-2
@@ -277,12 +277,125 @@ function plot_3d_band_structure(
     return plt
 end
 
+function plot_3d_band_structure(
+    problem::HFProblem{D, MG};
+    band_num::Int64 = 1,
+    extrapolate::Bool = true,
+    plot_kwargs::NamedTuple=NamedTuple()
+) where {D, MG <: TriangularGrid}
+    @unpack momentum_grid, = problem.settings
+
+    ik, = get_momentum_indices(momentum_grid)
+
+    energies, _ = get_noninteracting_bands(problem)
+    iband = uniqueind(energies, (ik,))
+
+    plt = plot(; legend=false)
+
+    grid_k_points = momentum_grid.grid_k_points
+
+    kx_idxs = Int[]
+    ky_idxs = Int[]
+    Es = Float64[]
+    handled_grid_idxs = Set{Int}()
+
+    leftmost_idx = 5 + 3 * momentum_grid.num_layers * (momentum_grid.num_layers - 1)
+    stack = [(leftmost_idx, 1, 1 + momentum_grid.num_layers)]  # (grid_idx, kx_idx, ky_idx)
+
+    while !isempty(stack)
+        grid_idx, kx_idx, ky_idx = pop!(stack)
+
+        if grid_idx in handled_grid_idxs
+            continue
+        end
+        push!(handled_grid_idxs, grid_idx)
+
+        push!(kx_idxs, kx_idx)
+        push!(ky_idxs, ky_idx)
+
+        energy_val = energies[
+            ik => grid_idx,
+            iband => band_num
+        ]
+        push!(Es, energy_val)
+
+        neighbors = get_triangular_neighbor_indices(momentum_grid, grid_idx)
+
+        # Rightwards interpolation
+        if neighbors[1] != -1
+            ne_energy_val = energies[
+                ik => neighbors[2],
+                iband => band_num
+            ]
+            se_energy_val = energies[
+                ik => neighbors[6],
+                iband => band_num
+            ]
+            right_energy_val = energies[
+                ik => neighbors[1],
+                iband => band_num
+            ]
+
+            push!(kx_idxs, kx_idx + 1)
+            push!(ky_idxs, ky_idx)
+
+            itp_energy_val = 0.25 * (
+                energy_val +
+                ne_energy_val +
+                se_energy_val +
+                right_energy_val
+            )
+            push!(Es, itp_energy_val)
+        end
+
+        # Push in reverse order of recursive calls
+        if neighbors[6] != -1
+            push!(stack, (neighbors[6], kx_idx + 1, ky_idx - 1))
+        end
+
+        if neighbors[2] != -1
+            push!(stack, (neighbors[2], kx_idx + 1, ky_idx + 1))
+        end
+
+        if neighbors[1] != -1
+            push!(stack, (neighbors[1], kx_idx + 2, ky_idx))
+        end
+    end
+
+    kxs = [k[1] for k in grid_k_points]
+    kys = [k[2] for k in grid_k_points]
+
+    k_tol = momentum_grid.k_spacing / 100
+    kx_grid = sort(unique(kx -> kx == 0 ? 0.0 : kx, round(kx / k_tol) * k_tol for kx in kxs))
+    ky_grid = sort(unique(ky -> ky == 0 ? 0.0 : ky, round(ky / k_tol) * k_tol for ky in kys))
+
+    E_grid = fill(NaN, length(ky_grid), length(kx_grid))
+
+    for (kx_idx, ky_idx, E_val) in zip(kx_idxs, ky_idxs, Es)
+        E_grid[ky_idx, kx_idx] = E_val
+    end
+
+    surface!(
+        kx_grid,
+        ky_grid,
+        E_grid;
+        plot_kwargs...
+    )
+
+    xlabel!(plt, "k1")
+    ylabel!(plt, "k2")
+    zlabel!(plt, "Energy")
+    title!(plt, "Band $band_num")
+
+    return plt
+end
+
 # Special case when grid basis is orthogonal, skips interpolation
 function plot_3d_band_structure_orthog(
     problem::HFProblem{D, MG};
     band_num::Int64 = 1,
     plot_kwargs::NamedTuple=NamedTuple()
-) where {D, MG <: RectangularGrid}
+) where {D, MG <: ParallelogramGrid}
     # kx and ky are shorthand for k1 and k2 along the momentum grid
     # They are not necessarily axis-aligned
     @unpack momentum_grid, = problem.settings

@@ -198,7 +198,7 @@ function plot_3d_band_structure(
     end
     ikx, iky = momentum_indices
 
-    if momentum_grid isa RectangularGrid
+    if momentum_grid isa ParallelogramGrid
         grid_basis = get_grid_basis(momentum_grid)
         orthog = all(
             dot(grid_basis[i], grid_basis[j])/(norm(grid_basis[i]) * norm(grid_basis[j])) < 1e-2
@@ -320,7 +320,7 @@ function plot_3d_band_structure_orthog(
     problem::HFProblem{D, MG}, solver_settings::SolverSettings;
     band_num::Int64 = 1,
     plot_kwargs::NamedTuple=NamedTuple()
-) where {D, MG <: RectangularGrid}
+) where {D, MG <: ParallelogramGrid}
     # kx and ky are shorthand for k1 and k2 along the momentum grid
     # They are not necessarily axis-aligned
     @unpack momentum_grid, = problem.settings

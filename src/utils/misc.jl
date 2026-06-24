@@ -30,23 +30,31 @@ function wrap_index(idx::Index, val::Int64)
     return mod1(val, dim(idx))
 end
 
-function get_momentum_indices(grid::RectangularGrid)
+function get_momentum_indices(grid::ParallelogramGrid)
     return grid.indices
+end
+
+function get_momentum_indices(grid::TriangularGrid)
+    return (grid.index,)
 end
 
 function get_momentum_indices(grid::CutoffGrid)
     return (grid.index,)
 end
 
-function get_momentum_gridpoints(grid::RectangularGrid)
+function get_momentum_gridpoints(grid::ParallelogramGrid)
     return zip(grid.grid_index_points, grid.grid_k_points)
+end
+
+function get_momentum_gridpoints(grid::TriangularGrid)
+    return [((i,), k) for (i, k) in enumerate(grid.grid_k_points)]
 end
 
 function get_momentum_gridpoints(grid::CutoffGrid)
     return [(i,) for i in 1:dim(grid.index)], grid.grid_k_points
 end
 
-function get_grid_basis(grid::RectangularGrid)
+function get_grid_basis(grid::ParallelogramGrid)
     return grid.grid_basis
 end
 
