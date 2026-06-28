@@ -5,8 +5,8 @@ struct OperatorOrderParameter <: OrderParameter
     key::Union{Symbol, Nothing}
 end
 
-function (op::OperatorOrderParameter)(problem::HFProblem{D, MG, P, HT, MS}, ρ::ITensor) where
-    {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+function (op::OperatorOrderParameter)(problem::HFProblem{D, N, MG, P, HT, MS}, ρ::ITensor) where
+    {D, N, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack iorbs, momentum_grid = problem.settings
     iorbs_p = map(prime, iorbs)
 

@@ -8,12 +8,12 @@ using .Analysis: BandSelection, compute_multiplet_indices
 
 # Plot without interpolation when slice aligns with gridpoints
 function plot_bands_along_slice_aligned(
-    problem::HFProblem{D, MG, P, HT, MS}, solver_settings::SolverSettings, ik_slice::Vector{NTuple{D, Int64}};
+    problem::HFProblem{D, N, MG, P, HT, MS}, solver_settings::SolverSettings, ik_slice::Vector{NTuple{D, Int64}};
     plot_kwargs::NamedTuple=NamedTuple(),
     horiz_axis_vals::AbstractVector = 1:length(ik_slice),
     band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
     band_color_operator::Union{ITensor, Nothing} = nothing
-) where {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+) where {D, N, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_grid, iorbs = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
     iorbs_p = map(prime, iorbs)
@@ -87,21 +87,21 @@ function plot_bands_along_slice_aligned(
 end
 
 function plot_bands_along_slice_aligned(
-    problem::HFProblem{D, MG, P, HT, MS}, solver_settings::SolverSettings, ik_slice::Vector{NTuple{D, Int64}};
+    problem::HFProblem{D, N, MG, P, HT, MS}, solver_settings::SolverSettings, ik_slice::Vector{NTuple{D, Int64}};
     bands_plot_kwargs::NamedTuple=NamedTuple(),
     horiz_axis_vals::AbstractVector = 1:length(ik_slice)
-) where {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
+) where {D, N, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
     throw(ErrorException("Folded plots not implemented yet"))
 end
 
 # Plot along a grid-basis aligned slice
 function plot_bands_along_grid_slice(
-    problem::HFProblem{D}, solver_settings::SolverSettings, grid_index::Int;
-    fixed_index_vals::Union{NTuple{D, Int}, Nothing} = nothing,
+    problem::HFProblem{D, N}, solver_settings::SolverSettings, grid_index::Int;
+    fixed_index_vals::Union{NTuple{N, Int}, Nothing} = nothing,
     band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
     band_color_operator::Union{ITensor, Nothing} = nothing,
     plot_kwargs::NamedTuple=NamedTuple()
-) where D
+) where {D, N}
     @unpack momentum_grid, = problem.settings
 
     momentum_indices = get_momentum_indices(momentum_grid)
@@ -317,10 +317,10 @@ end
 
 # Special case when grid basis is orthogonal, skips interpolation
 function plot_3d_band_structure_orthog(
-    problem::HFProblem{D, MG}, solver_settings::SolverSettings;
+    problem::HFProblem{D, N, MG}, solver_settings::SolverSettings;
     band_num::Int64 = 1,
     plot_kwargs::NamedTuple=NamedTuple()
-) where {D, MG <: ParallelogramGrid}
+) where {D, N, MG <: ParallelogramGrid}
     # kx and ky are shorthand for k1 and k2 along the momentum grid
     # They are not necessarily axis-aligned
     @unpack momentum_grid, = problem.settings

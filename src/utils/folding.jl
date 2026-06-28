@@ -12,8 +12,8 @@ function wrap_to_BZ(k::SVector{D, Float64}, momentum_domain::LatticeBZ{D}) where
     return SVector((G_mat * coeffs_wrapped)...)
 end
 
-function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
-    {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+function compute_RBZ_unfolding(problem::HFProblem{D, N, MG, P, HT, MS}) where
+    {D, N, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_grid, = problem.settings
 
     momentum_indices = get_momentum_indices(momentum_grid)
@@ -54,8 +54,8 @@ function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
     )
 end
 
-function compute_RBZ_unfolding(problem::HFProblem{D, MG, P, HT, MS}) where
-    {D, MG <: MomentumGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
+function compute_RBZ_unfolding(problem::HFProblem{D, N, MG, P, HT, MS}) where
+    {D, N, MG <: MomentumGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
     @unpack momentum_structure, = problem
     @unpack momentum_grid, = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)

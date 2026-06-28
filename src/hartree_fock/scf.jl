@@ -5,9 +5,9 @@ using .Utils
 using .OrderParameters
 
 function iterate_ρ_tens(
-    hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{D, MG, P, HT, MS};
+    hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{D, N, MG, P, HT, MS};
     filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing
-) where {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
+) where {D, N, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
     @unpack momentum_grid, iorbs = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
     momentum_indices_p = map(prime, momentum_indices)
@@ -59,9 +59,9 @@ function iterate_ρ_tens(
 end
 
 function iterate_ρ_tens(
-    hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{D, MG, P, HT, MS};
+    hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{D, N, MG, P, HT, MS};
     filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing
-) where {D, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+) where {D, N, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_grid, iorbs = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
 

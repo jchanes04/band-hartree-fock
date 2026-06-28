@@ -7,14 +7,13 @@ using .Analysis: BandSelection, compute_multiplet_indices
 
 # Plot without interpolation when slice aligns with gridpoints
 function plot_bands_along_slice_aligned(
-    problem::HFProblem{D}, ik_slice::Vector{NTuple{D, Int64}};
+    problem::HFProblem{D, N}, ik_slice::Vector{NTuple{N, Int}};
     plot_kwargs::NamedTuple=NamedTuple(),
     horiz_axis_vals::AbstractVector = 1:length(ik_slice),
     band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
     band_color_operator::Union{ITensor, Nothing} = nothing
-) where D
-    @unpack momentum_grid, iorbs = problem.settings
-    momentum_indices = get_momentum_indices(momentum_grid)
+) where {D, N}
+    @unpack iorbs, = problem.settings
     iorbs_p = map(prime, iorbs)
 
     energy_list = [get_noninteracting_spectrum_at_k(problem, ik_vals) for ik_vals in ik_slice]
@@ -70,12 +69,12 @@ end
 
 # Plot along a grid-basis aligned slice
 function plot_bands_along_grid_slice(
-    problem::HFProblem{D, MG}, grid_index::Int;
-    fixed_index_vals::Union{NTuple{D, Int}, Nothing} = nothing,
+    problem::HFProblem{D, N, MG}, grid_index::Int;
+    fixed_index_vals::Union{NTuple{N, Int}, Nothing} = nothing,
     band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
     band_color_operator::Union{ITensor, Nothing} = nothing,
     plot_kwargs::NamedTuple=NamedTuple()
-) where {D, MG <: ParallelogramGrid}
+) where {D, N, MG <: ParallelogramGrid}
     @unpack momentum_grid, = problem.settings
 
     momentum_indices = get_momentum_indices(momentum_grid)
@@ -123,12 +122,64 @@ function plot_bands_along_grid_slice(
     return plot_result
 end
 
+function plot_bands_along_grid_slice(
+    problem::HFProblem{D, N, MG}, grid_index::Int;
+    band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    band_color_operator::Union{ITensor, Nothing} = nothing,
+    plot_kwargs::NamedTuple=NamedTuple()
+) where {D, N, MG <: TriangularGrid}
+    @unpack momentum_grid, = problem.settings
+
+    if grid_index <= 0 || grid_index > 3
+        throw(ErrorException("Invalid grid index $grid_index, valid values are 1, 2, 3"))
+    end
+
+    num_layers = momentum_grid.num_layers
+
+    # grid_index specifies which of 3 directions the slice goes along
+    ik_slice_1 = [
+        (4 + grid_index + 3 * layer_length * (layer_length - 1),)
+        for layer_length in 1:num_layers
+    ]
+    ik_slice_2 = [
+        (1 + grid_index + 3 * layer_length * (layer_length - 1),)
+        for layer_length in 1:num_layers
+    ]
+    ik_slice = [
+        reverse(ik_slice_1)...,
+        (1,),
+        ik_slice_2...
+    ]
+
+    horiz_axis_vals = [
+        point_num * momentum_grid.k_spacing
+        for point_num in -num_layers:num_layers
+    ]
+
+    plot_result = plot_bands_along_slice_aligned(
+        problem, ik_slice;
+        plot_kwargs=plot_kwargs,
+        band_nums=band_nums,
+        horiz_axis_vals=horiz_axis_vals,
+        band_color_operator=band_color_operator
+    )
+
+    if !haskey(plot_kwargs, :title)
+        title!(plot_result, "Bands along $grid_index slice")
+    end
+    if !haskey(plot_kwargs, :xlabel)
+        xlabel!(plot_result, "ik$grid_index")
+    end
+
+    return plot_result
+end
+
 # TODO: fix
 function plot_bands_along_kaxis(
-    problem::HFProblem{D}, k_dir::Base.AbstractVecOrTuple;
+    problem::HFProblem{D, N}, k_dir::Base.AbstractVecOrTuple;
     plot_kwargs::NamedTuple=NamedTuple(),
     band_nums::Union{AbstractVector{Int}, Nothing} = nothing
-) where D
+) where {D, N}
     @unpack momentum_grid, = problem.settings
 
     if length(k_dir) !== D
@@ -278,11 +329,11 @@ function plot_3d_band_structure(
 end
 
 function plot_3d_band_structure(
-    problem::HFProblem{D, MG};
+    problem::HFProblem{D, N, MG};
     band_num::Int64 = 1,
     extrapolate::Bool = true,
     plot_kwargs::NamedTuple=NamedTuple()
-) where {D, MG <: TriangularGrid}
+) where {D, N, MG <: TriangularGrid}
     @unpack momentum_grid, = problem.settings
 
     ik, = get_momentum_indices(momentum_grid)
@@ -392,10 +443,10 @@ end
 
 # Special case when grid basis is orthogonal, skips interpolation
 function plot_3d_band_structure_orthog(
-    problem::HFProblem{D, MG};
+    problem::HFProblem{D, N, MG};
     band_num::Int64 = 1,
     plot_kwargs::NamedTuple=NamedTuple()
-) where {D, MG <: ParallelogramGrid}
+) where {D, N, MG <: ParallelogramGrid}
     # kx and ky are shorthand for k1 and k2 along the momentum grid
     # They are not necessarily axis-aligned
     @unpack momentum_grid, = problem.settings

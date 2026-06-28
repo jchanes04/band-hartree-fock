@@ -34,8 +34,8 @@ function link_variable(ibandm::Index, state1::ITensor, state2::ITensor)
     return detM / abs(detM)
 end
 
-function compute_chern_number(problem::HFProblem{D, MG, P, HT, MS}, bands::BandSelection) where
-    {D, MG <: ParallelogramGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+function compute_chern_number(problem::HFProblem{D, N, MG, P, HT, MS}, bands::BandSelection) where
+    {D, N, MG <: ParallelogramGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_grid, = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
 
@@ -68,8 +68,8 @@ function compute_chern_number(problem::HFProblem{D, MG, P, HT, MS}, bands::BandS
     return flux, field_matrix
 end
 
-function compute_chern_number(problem::HFProblem{D, MG, P, HT, MS}, solver_settings::SolverSettings, bands::BandSelection) where
-    {D, MG <: ParallelogramGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+function compute_chern_number(problem::HFProblem{D, N, MG, P, HT, MS}, solver_settings::SolverSettings, bands::BandSelection) where
+    {D, N, MG <: ParallelogramGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_grid, = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
 

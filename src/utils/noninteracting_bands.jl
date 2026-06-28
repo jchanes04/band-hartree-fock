@@ -17,18 +17,18 @@ function compute_noninteracting_spectrum_at_k(problem::HFProblem, ik_vals::NTupl
     return spectrum
 end
 
-function compute_noninteracting_state_at_k(problem::HFProblem, ik_vals::NTuple{dim, Int}) where dim
+function compute_noninteracting_state_at_k(problem::HFProblem{D, N}, ik_vals::NTuple{N, Int}) where {D, N}
     @unpack momentum_grid, iorbs = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
     
     iorbs_p = map(prime, iorbs)
 
     H_at_k = problem.hamiltonian * onehots(momentum_indices, ik_vals)
-	D, P = eigen(H_at_k, (iorbs...,), (iorbs_p...,))
+	eigv_tens, P = eigen(H_at_k, (iorbs...,), (iorbs_p...,))
     # D and P are indexed by a "compound index" λ formed by the right indices
-	iλ = commonind(D, P)
-    Nband = dim(iband1)
-    spectrum = [real(D[iλ => n, iλ' => n]) for n in eachval(iλ)]
+	iλ = commonind(eigv_tens, P)
+    Nband = dim(iλ)
+    spectrum = [real(eigv_tens[iλ => n, iλ' => n]) for n in eachval(iλ)]
 
     iband = Index(Nband, "band")
     permutation_positions = sortperm(spectrum)

@@ -1,7 +1,7 @@
 using Parameters, ITensors, StaticArrays
 
 abstract type MomentumDomain{D} end
-abstract type MomentumGrid{D} end
+abstract type MomentumGrid{D, N} end
 
 """
 Momentum domain for problems with well-defined reciprocal lattice vectors and FBZ.
@@ -28,7 +28,7 @@ A rectangular/parallelogram grid with evenly spaced gridpoints.
 This struct should generally not be constructed directly in user-side code.
 Instead, use the [`construct_parallelogram_grid`](@ref BandHartreeFock.Utils.construct_parallelogram_grid) function to create the grid.
 """
-struct ParallelogramGrid{MD <: MomentumDomain, D} <: MomentumGrid{D}
+struct ParallelogramGrid{MD <: MomentumDomain, D} <: MomentumGrid{D, D}
     domain::MD
     indices::NTuple{D, Index}
     grid_k_points::Vector{SVector{D, Float64}}
@@ -37,7 +37,7 @@ struct ParallelogramGrid{MD <: MomentumDomain, D} <: MomentumGrid{D}
     grid_basis::NTuple{D, SVector{D, Float64}}
 end
 
-struct TriangularGrid{MD <: MomentumDomain, D} <: MomentumGrid{D}
+struct TriangularGrid{MD <: MomentumDomain, D} <: MomentumGrid{D, 1}
     domain::MD
     index::Index
     num_layers::Int
@@ -45,7 +45,7 @@ struct TriangularGrid{MD <: MomentumDomain, D} <: MomentumGrid{D}
     grid_k_points::Vector{SVector{D, Float64}}
 end
 
-struct CutoffGrid{D} <: MomentumGrid{D}
+struct CutoffGrid{D} <: MomentumGrid{D, 1}
     domain::ContinuumDomain
     cutoff::Float64
     index::Index
@@ -65,7 +65,7 @@ This struct has been defined to use keyword arguments in the constructor.
 - `params`: User-created struct of parameters. Used for convenience in accessing parameters
     inside user-created functions.
 """
-struct ProblemSettings{D, MG <: MomentumGrid{D}, PP}
+struct ProblemSettings{D, N, MG <: MomentumGrid{D, N}, PP}
     iorbs::NamedTuple{<:Any, <:Tuple{Vararg{Index}}}
 
     momentum_grid::MG
@@ -75,9 +75,9 @@ end
 
 ProblemSettings(; iorbs, momentum_grid, params) = ProblemSettings(iorbs, momentum_grid, params)
 
-@with_kw struct MomentumFolding{D}
-    folding_map::Dict{NTuple{D, Int}, Tuple{Int, Int}}
-    unfolding_map::Dict{Tuple{Int, Int}, NTuple{D, Int}}
+@with_kw struct MomentumFolding{D, N}
+    folding_map::Dict{NTuple{N, Int}, Tuple{Int, Int}}
+    unfolding_map::Dict{Tuple{Int, Int}, NTuple{N, Int}}
     RBZ_points::Vector{SVector{D, Float64}}
     folding_index::Index
     k_index::Index
@@ -100,12 +100,12 @@ abstract type OrderParameter end
 end
 
 # Use explicit constructor to support defaults without breaking tooling
-mutable struct HFCache{D}
+mutable struct HFCache{D, N}
     momentum_folding::Union{MomentumFolding{D}, Nothing}
-    noninteracting_spectrum_at_k::Dict{NTuple{D, Int}, Vector{Float64}}
-    noninteracting_state_at_k::Dict{NTuple{D, Int}, ITensor}
+    noninteracting_spectrum_at_k::Dict{NTuple{N, Int}, Vector{Float64}}
+    noninteracting_state_at_k::Dict{NTuple{N, Int}, ITensor}
     noninteracting_bands::Union{Tuple{ITensor, ITensor}, Nothing}
-    interacting_spectrum_at_k::Dict{Symbol, Dict{NTuple{D, Int}, Vector{Float64}}}
+    interacting_spectrum_at_k::Dict{Symbol, Dict{NTuple{N, Int}, Vector{Float64}}}
     interacting_bands::Dict{Symbol, Tuple{ITensor, ITensor}}
     interacting_result::Dict{Symbol, HFResult}
 end
@@ -159,8 +159,8 @@ A momentum structure that assumes that there is no spontaneous translational sym
 """
 struct UniformMomentum <: MomentumStructure end
 
-@with_kw struct FoldedMomentum{N, D} <: MomentumStructure
-    Qs::NTuple{N, SVector{D, Float64}}
+@with_kw struct FoldedMomentum{N_fold, D} <: MomentumStructure
+    Qs::NTuple{N_fold, SVector{D, Float64}}
     truncation_limit = 2
 end
 
@@ -185,6 +185,7 @@ The two sets of orbital indices form the rows and columns of the Hamiltonian mat
 """
 struct HFProblem{
     D,
+    N,
     MG <: MomentumGrid{D},
     P  <: AbstractInteraction,
     HT <: HartreeTreatment,
@@ -194,8 +195,8 @@ struct HFProblem{
     interaction::P
     hartree_treatment::HT
     momentum_structure::MS
-    settings::ProblemSettings{D, MG}
-    cache::HFCache{D}
+    settings::ProblemSettings{D, N, MG}
+    cache::HFCache{D, N}
 end
 
 function HFProblem(;
@@ -206,13 +207,14 @@ function HFProblem(;
     settings::ProblemSettings
 ) where {P, HT, MS}
     D  = typeof(settings).parameters[1]
+    N  = typeof(settings).parameters[2]
 
-    cache = HFCache{D}(
+    cache = HFCache{D, N}(
         nothing, # momentum_folding
-        Dict{NTuple{D, Int}, Vector{Float64}}(), # noninteracting_spectrum_at_k
-        Dict{NTuple{D, Int}, ITensor}(), # noninteracting_state_at_k
+        Dict{NTuple{N, Int}, Vector{Float64}}(), # noninteracting_spectrum_at_k
+        Dict{NTuple{N, Int}, ITensor}(), # noninteracting_state_at_k
         nothing, # noninteracting_bands
-        Dict{Symbol, Dict{NTuple{D, Int}, Vector{Float64}}}(), # interacting_spectrum_at_k
+        Dict{Symbol, Dict{NTuple{N, Int}, Vector{Float64}}}(), # interacting_spectrum_at_k
         Dict{Symbol, Tuple{ITensor, ITensor}}(), # interacting_bands
         Dict{Symbol, HFResult}() # interacting_result
     )
