@@ -374,28 +374,31 @@ function plot_3d_band_structure(
 
         # Rightwards interpolation
         if neighbors[1] != -1
-            ne_energy_val = energies[
-                ik => neighbors[2],
-                iband => band_num
+            itp_vals = [
+                energy_val,
+                energies[
+                    ik => neighbors[1],
+                    iband => band_num
+                ]
             ]
-            se_energy_val = energies[
-                ik => neighbors[6],
-                iband => band_num
-            ]
-            right_energy_val = energies[
-                ik => neighbors[1],
-                iband => band_num
-            ]
+
+            if neighbors[2] != -1
+                push!(itp_vals, energies[
+                    ik => neighbors[2],
+                    iband => band_num
+                ])
+            end
+            if neighbors[6] != -1
+                push!(itp_vals, energies[
+                    ik => neighbors[6],
+                    iband => band_num
+                ])
+            end
 
             push!(kx_idxs, kx_idx + 1)
             push!(ky_idxs, ky_idx)
 
-            itp_energy_val = 0.25 * (
-                energy_val +
-                ne_energy_val +
-                se_energy_val +
-                right_energy_val
-            )
+            itp_energy_val = sum(itp_vals) / length(itp_vals)
             push!(Es, itp_energy_val)
         end
 

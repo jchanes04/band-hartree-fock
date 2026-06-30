@@ -102,9 +102,11 @@ function get_triangular_neighbor_indices(momentum_grid::TriangularGrid, ik_val::
         ( 1, -1),  # southeast
     )
 
-    return ntuple(i -> begin
+    result = ntuple(i -> begin
         dq, dr = neighbor_dirs[i]
         idx = axial_to_triangular_index(q + dq, r + dr)
         idx <= length(momentum_grid.grid_k_points) ? idx : -1
     end, 6)
+
+    return result
 end
