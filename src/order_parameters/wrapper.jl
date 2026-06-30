@@ -23,3 +23,7 @@ function construct_scalar_order_parameter(
 
     return OperatorOrderParameter(filled_operator, key)
 end
+
+function construct_symmetry_order_parameter(transformation::Base.Callable, orbital_operator::ITensor, key::Union{Symbol, Nothing} = nothing)
+    return SymmetryOrderParameter(transformation, orbital_operator, key)
+end

@@ -7,7 +7,7 @@ end
 
 function (op::OperatorOrderParameter)(problem::HFProblem{D, N, MG, P, HT, MS}, ρ::ITensor) where
     {D, N, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
-    @unpack iorbs, momentum_grid = problem.settings
+    @unpack iorbs, = problem.settings
     iorbs_p = map(prime, iorbs)
 
     # Need to swap indices so it behaves like a matrix-product-trace
