@@ -331,14 +331,13 @@ end
 function plot_3d_band_structure(
     problem::HFProblem{D, N, MG};
     band_num::Int64 = 1,
-    extrapolate::Bool = true,
     plot_kwargs::NamedTuple=NamedTuple()
 ) where {D, N, MG <: TriangularGrid}
     @unpack momentum_grid, = problem.settings
 
     ik, = get_momentum_indices(momentum_grid)
 
-    energies, _ = get_noninteracting_bands(problem)
+    energies, _ = get_interacting_bands(problem, solver_settings)
     iband = uniqueind(energies, (ik,))
 
     plt = plot(; legend=false)
