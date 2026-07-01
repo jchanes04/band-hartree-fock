@@ -110,6 +110,8 @@ function (op::SymmetryOrderParameter)(problem::HFProblem{D, N, MG, P, HT, MS}, �
     momentum_indices = get_momentum_indices(momentum_grid)
     momentum_indices_p = map(prime, momentum_indices)
 
+    num_gridpoints = prod(dim, momentum_indices)
+    
     iorbs_p = map(prime, iorbs)
     iorbs_pp = map(prime, iorbs_p)
     iorbs_ppp = map(prime, iorbs_pp)
@@ -120,5 +122,5 @@ function (op::SymmetryOrderParameter)(problem::HFProblem{D, N, MG, P, HT, MS}, �
     U2_dag = conj(replaceinds(op.orbital_operator, (iorbs..., iorbs_p...), (iorbs_ppp..., iorbs...)))
     ρ_transformed = replaceinds(U1 * ρ_swapped * U2_dag, (iorbs_pp..., iorbs_ppp...), (iorbs..., iorbs_p...))
 
-    return norm(ρ_transformed - ρ)
+    return norm(ρ_transformed - ρ) / sqrt(num_gridpoints)
 end
