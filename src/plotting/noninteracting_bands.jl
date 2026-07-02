@@ -337,7 +337,7 @@ function plot_3d_band_structure(
 
     ik, = get_momentum_indices(momentum_grid)
 
-    energies, _ = get_interacting_bands(problem, solver_settings)
+    energies, _ = get_noninteracting_bands(problem)
     iband = uniqueind(energies, (ik,))
 
     plt = plot(; legend=false)

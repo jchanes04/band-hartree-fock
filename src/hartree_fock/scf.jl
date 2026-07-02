@@ -60,12 +60,19 @@ end
 
 function iterate_ρ_tens(
     hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{D, N, MG, P, HT, MS};
-    filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing
+    filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing,
+    temperature::Union{Real, Nothing} = nothing
 ) where {D, N, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_grid, iorbs = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
 
     energies, eigenwavefunctions = diagonalize_hamiltonian(problem, problem.hamiltonian + hartree_tens - fock_tens)
+
+    if temperature === nothing
+        T = 0.001
+    else
+        T = temperature
+    end
 
     # If filling_frac is nothing, then chemical potential was fixed by the parent caller
     if filling_frac === nothing
@@ -74,10 +81,11 @@ function iterate_ρ_tens(
         states_per_k = prod(dim, values(iorbs))
         num_gridpoints = mapreduce(dim, *, momentum_indices)
         num_filled_states = filling_frac * num_gridpoints * states_per_k
-        μ = find_μ(energies, num_filled_states, T=0.001)
+        @show T
+        μ = find_μ(energies, num_filled_states; T=T)
     end
     
-    mixings = map(x -> n_F(x, μ, 0.001), energies)
+    mixings = map(x -> n_F(x, μ, T), energies)
 
     ρ_tens = construct_density_matrix_tensor(problem, eigenwavefunctions, mixings)
 
@@ -120,6 +128,7 @@ The two sets of orbital indices form the rows and columns of the density matrix 
     termwise_tol::Real = 1e-9
     max_iter::Int64 = 60
     mix_frac::Real = 0.1
+    temperature::Union{Real, Nothing, Function} = nothing
 end
 
 function naive_SCF(
@@ -128,9 +137,9 @@ function naive_SCF(
     store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
     logging::Bool = true
 )
-    @unpack ρ0, filling_frac, μ, termwise_tol, max_iter, mix_frac = method
+    @unpack ρ0, filling_frac, μ, termwise_tol, max_iter, mix_frac, temperature = method
     @unpack momentum_grid, iorbs = problem.settings
-    
+
     momentum_indices = get_momentum_indices(momentum_grid)
 
     # Enforce that exactly one of filling_frac or μ is specified
@@ -144,14 +153,22 @@ function naive_SCF(
         end
         energies, wv = get_noninteracting_bands(problem)
 
+        if temperature === nothing
+            T = 0.001
+        elseif temperature isa Real
+            T = temperature
+        else
+            T = temperature(1)
+        end
+
         if μ === nothing
             states_per_k = prod(dim, values(iorbs))
             num_gridpoints = mapreduce(x -> dim(x), *, momentum_indices)
             num_filled_states = filling_frac * num_gridpoints * states_per_k
-            μ = find_μ(energies, num_filled_states, T=0.001)
+            μ = find_μ(energies, num_filled_states; T=T)
         end
 
-        mixings = map(x -> n_F(x, μ, 0.001), energies)
+        mixings = map(x -> n_F(x, μ, T), energies)
         if logging
             println("Mixings found, constructing initial ρ...")
         end
@@ -208,7 +225,19 @@ function naive_SCF(
 		F_tens = compute_fock_tensor(problem, ρ)
         ρ_old = ρ
         
-        ρ_new = iterate_ρ_tens(H_tens, F_tens, problem; filling_frac = filling_frac, μ0 = μ)
+        if temperature === nothing
+            T = 0.001
+        elseif temperature isa Real
+            T = temperature
+        else
+            T = temperature(counter + 1)
+        end
+
+        ρ_new = iterate_ρ_tens(
+            H_tens, F_tens, problem;
+            filling_frac = filling_frac, μ0 = μ,
+            temperature = T
+        )
         ρ = mix_frac * ρ_new + (1 - mix_frac) * ρ_old
 
         counter += 1

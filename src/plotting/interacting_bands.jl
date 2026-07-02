@@ -369,7 +369,7 @@ function plot_3d_band_structure(
 end
 
 function plot_3d_band_structure(
-    problem::HFProblem{D, N, MG};
+    problem::HFProblem{D, N, MG}, solver_settings::SolverSettings;
     band_num::Int64 = 1,
     plot_kwargs::NamedTuple=NamedTuple()
 ) where {D, N, MG <: TriangularGrid}
