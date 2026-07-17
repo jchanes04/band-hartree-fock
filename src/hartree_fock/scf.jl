@@ -81,7 +81,6 @@ function iterate_ρ_tens(
         states_per_k = prod(dim, values(iorbs))
         num_gridpoints = mapreduce(dim, *, momentum_indices)
         num_filled_states = filling_frac * num_gridpoints * states_per_k
-        @show T
         μ = find_μ(energies, num_filled_states; T=T)
     end
     
@@ -129,6 +128,7 @@ The two sets of orbital indices form the rows and columns of the density matrix 
     max_iter::Int64 = 60
     mix_frac::Real = 0.1
     temperature::Union{Real, Nothing, Function} = nothing
+    projection::Function = x -> x
 end
 
 function naive_SCF(
@@ -137,7 +137,14 @@ function naive_SCF(
     store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
     logging::Bool = true
 )
-    @unpack ρ0, filling_frac, μ, termwise_tol, max_iter, mix_frac, temperature = method
+    @unpack ρ0,
+        filling_frac,
+        μ,
+        termwise_tol,
+        max_iter,
+        mix_frac,
+        temperature,
+        projection = method
     @unpack momentum_grid, iorbs = problem.settings
 
     momentum_indices = get_momentum_indices(momentum_grid)
@@ -238,10 +245,11 @@ function naive_SCF(
             filling_frac = filling_frac, μ0 = μ,
             temperature = T
         )
-        ρ = mix_frac * ρ_new + (1 - mix_frac) * ρ_old
+        ρ_mixed = mix_frac * ρ_new + (1 - mix_frac) * ρ_old
+        ρ = projection(ρ_mixed)
 
         counter += 1
-        error = norm(ρ_new - ρ_old)
+        error = norm(ρ - ρ_old)
         termwise_error_list[counter] = error / N_entries
         if save_ρs && save_ρ_points === nothing
             ρ_trace[counter] = ρ

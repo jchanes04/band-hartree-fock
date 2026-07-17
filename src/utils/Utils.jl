@@ -24,6 +24,7 @@ include("gridding.jl")
 include("noninteracting_bands.jl")
 include("interacting_bands.jl")
 include("tensor_construction.jl")
+include("symmetry.jl")
 
 export get_noninteracting_spectrum_at_k,
     diagonalize_hamiltonian,
@@ -41,6 +42,10 @@ export get_noninteracting_spectrum_at_k,
     compute_hartree_tensor,
     construct_parallelogram_grid,
     construct_triangular_grid,
+    create_C3_grid_rotation,
+    create_C3_projection,
+    create_C6_grid_rotation,
+    create_C6_projection,
     get_RBZ,
     get_folding_tensor,
     get_folding_indices,

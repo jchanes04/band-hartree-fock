@@ -25,8 +25,6 @@ export construct_scalar_order_parameter,
     SymmetryOrderParameter,
     OrderParameterList,
     find_op_by_key,
-    find_op_trace,
-    create_C3_rotation,
-    create_C6_rotation
+    find_op_trace
 
 end # module
