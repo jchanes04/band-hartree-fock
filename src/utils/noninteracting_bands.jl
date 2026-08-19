@@ -106,3 +106,43 @@ function get_noninteracting_bands(problem::HFProblem)
     end
     return bands
 end
+
+function get_noninteracting_state(
+    problem::HFProblem;
+    filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing,
+    temperature::Union{Real, Nothing} = nothing
+)
+    @unpack momentum_grid, iorbs = problem.settings
+    momentum_indices = get_momentum_indices(momentum_grid)
+
+    # Enforce that exactly one of filling_frac or μ is specified
+    if (filling_frac === nothing) == (μ0 === nothing)
+        throw(ArgumentError("You must specify exactly one of `filling_frac` or `μ`."))
+    end
+
+    energies, eigenwavefunctions = memoize_field!(problem.cache, :noninteracting_bands) do
+        bands = diagonalize_hamiltonian(problem, problem.hamiltonian)
+        return bands
+    end
+
+    if temperature === nothing
+        T = 0.001
+    else
+        T = temperature
+    end
+
+    if filling_frac === nothing
+        μ = μ0
+    else
+        states_per_k = prod(dim, values(iorbs))
+        num_gridpoints = mapreduce(dim, *, momentum_indices)
+        num_filled_states = filling_frac * num_gridpoints * states_per_k
+        μ = find_μ(energies, num_filled_states; T=T)
+    end
+    
+    mixings = map(x -> n_F(x, μ, T), energies)
+
+    ρ_tens = construct_density_matrix_tensor(problem, eigenwavefunctions, mixings)
+
+    return ρ_tens
+end

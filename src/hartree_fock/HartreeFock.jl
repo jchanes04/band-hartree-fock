@@ -10,6 +10,8 @@ include("interface.jl")
 include("method.jl")
 include("preload.jl")
 include("scf.jl")
+include("ODA.jl")
+include("DIIS.jl")
 include("wrapper.jl")
 
 export
@@ -20,6 +22,8 @@ export
     preload_result,
     replace_ρ_indices_by_tag,
     NaiveSCF,
+    ODAMethod,
+    DIISMethod,
     FetchPreload,
     HFMethod,
     SolverSettings,

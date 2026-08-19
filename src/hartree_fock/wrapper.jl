@@ -52,6 +52,46 @@ function get_interacting_result(
 end
 
 function get_interacting_result(
+    problem::HFProblem, solver_settings::SolverSettings{ODAMethod};
+    store_ρs::Union{Bool, Int} = false,
+    store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
+    logging::Bool = true
+)
+    result = memoize_dict!(problem.cache, :interacting_result, solver_settings.key) do
+        println("No cache found, recomputing...")
+        result = run_ODA(
+            problem, solver_settings.method;
+            store_ρs = store_ρs,
+            store_order_params = store_order_params,
+            logging = logging
+        )
+        return result
+    end
+
+    return result
+end
+
+function get_interacting_result(
+    problem::HFProblem, solver_settings::SolverSettings{DIISMethod};
+    store_ρs::Union{Bool, Int} = false,
+    store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
+    logging::Bool = true
+)
+    result = memoize_dict!(problem.cache, :interacting_result, solver_settings.key) do
+        println("No cache found, recomputing...")
+        result = run_DIIS(
+            problem, solver_settings.method;
+            store_ρs = store_ρs,
+            store_order_params = store_order_params,
+            logging = logging
+        )
+        return result
+    end
+
+    return result
+end
+
+function get_interacting_result(
     problem::HFProblem, solver_settings::SolverSettings{FetchPreload};
     store_ρs::Union{Bool, Int} = false,
     store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
@@ -67,6 +107,18 @@ function get_interacting_result(
 end
 
 function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{NaiveSCF})
+    result = get_interacting_result(problem, solver_settings)
+
+    return result.ρ_final
+end
+
+function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{ODAMethod})
+    result = get_interacting_result(problem, solver_settings)
+
+    return result.ρ_final
+end
+
+function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{DIISMethod})
     result = get_interacting_result(problem, solver_settings)
 
     return result.ρ_final

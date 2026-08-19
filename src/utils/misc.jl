@@ -66,3 +66,46 @@ function permutation_tensor(iperm::Index, inew::Index, perm::Vector{Int})
 
     return result
 end
+
+function multiply_full_tensors(settings::ProblemSettings, T1::ITensor, T2::ITensor)
+    @unpack momentum_grid, iorbs = settings
+
+    momentum_indices = get_momentum_indices(momentum_grid)
+    iorbs_p = map(prime, iorbs)
+    iorbs_pp = map(prime, iorbs_p)
+
+    result = ITensor(ComplexF64, momentum_indices..., iorbs..., iorbs_p...)
+    for ik_vals in Iterators.product(map(eachval, momentum_indices)...)
+        T1_k = T1 * onehots(momentum_indices, ik_vals)
+        T2_k = T2 * onehots(momentum_indices, ik_vals)
+        
+        T1_swapped = swapinds(T1_k, (iorbs_p...,), (iorbs_pp...,))
+        T2_swapped = swapinds(T2_k, (iorbs...,), (iorbs_pp...,))
+        
+        product_k = T1_swapped * T2_swapped
+
+        result += product_k * onehots(momentum_indices, ik_vals)
+    end
+
+    return result
+end
+
+function trace_full_tensor(settings::ProblemSettings, T::ITensor)
+    @unpack momentum_grid, iorbs = settings
+
+    orb_traced = T
+    for iorb in iorbs
+        orb_traced = orb_traced * delta(iorb, iorb')
+    end
+
+    return sum(orb_traced)
+end
+
+function dag_full_tensor(settings::ProblemSettings, T::ITensor)
+    @unpack iorbs, = settings
+
+    iorbs_p = map(prime, iorbs)
+
+    swapped = swapinds(T, (iorbs...,), (iorbs_p...,))
+    return conj(swapped)
+end

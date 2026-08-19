@@ -4,7 +4,7 @@ using ..BandHartreeFock: AbstractInteraction, HartreeTreatment, UniformMomentum,
 using .Utils
 using .OrderParameters
 
-function iterate_ρ_tens(
+function iterate_ρ_tens_scf(
     hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{D, N, MG, P, HT, MS};
     filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing
 ) where {D, N, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
@@ -58,7 +58,7 @@ function iterate_ρ_tens(
     return ρ_tens
 end
 
-function iterate_ρ_tens(
+function iterate_ρ_tens_scf(
     hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{D, N, MG, P, HT, MS};
     filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing,
     temperature::Union{Real, Nothing} = nothing
@@ -240,7 +240,7 @@ function naive_SCF(
             T = temperature(counter + 1)
         end
 
-        ρ_new = iterate_ρ_tens(
+        ρ_new = iterate_ρ_tens_scf(
             H_tens, F_tens, problem;
             filling_frac = filling_frac, μ0 = μ,
             temperature = T
