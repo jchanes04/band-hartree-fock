@@ -6,7 +6,7 @@ using BandHartreeFock.Utils
 momentum_domain = LatticeBZ((
     (@SVector [2π]),
 ))
-momentum_grid = construct_rectangular_grid(
+momentum_grid = construct_parallelogram_grid(
     momentum_domain,
     (50,);
 )

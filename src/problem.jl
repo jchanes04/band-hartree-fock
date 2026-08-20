@@ -37,6 +37,12 @@ struct ParallelogramGrid{MD <: MomentumDomain, D} <: MomentumGrid{D, D}
     grid_basis::NTuple{D, SVector{D, Float64}}
 end
 
+"""
+A triangular grid with evenly spaced gridpoints.
+
+This struct should generally not be constructed directly in user-side code.
+Instead, use the [`construct_triangular_grid`](@ref BandHartreeFock.Utils.construct_triangular_grid) function to create the grid.
+"""
 struct TriangularGrid{MD <: MomentumDomain, D} <: MomentumGrid{D, 1}
     domain::MD
     index::Index
@@ -45,8 +51,13 @@ struct TriangularGrid{MD <: MomentumDomain, D} <: MomentumGrid{D, 1}
     grid_k_points::Vector{SVector{D, Float64}}
 end
 
+"""
+A grid with a defined momentum cutoff and number of gridpoints. This grid type does not guarantee any kind of symmetry of its gridpoints, but the angular density and maximum momentum in every direction is as close to uniform as possible.
+
+This grid is not yet implemented into the rest of the library.
+"""
 struct CutoffGrid{D} <: MomentumGrid{D, 1}
-    domain::ContinuumDomain
+    domain::ContinuumDomain{D}
     cutoff::Float64
     index::Index
     grid_k_points::Vector{SVector{D, Float64}}
@@ -58,12 +69,9 @@ Settings for a specific problem instance, including relevant indices, grids, and
 This struct has been defined to use keyword arguments in the constructor.
 
 # Fields
-- `momentum_indices::NTuple{3, Index}`: Momentum indices
 - `iorbs::NamedTuple`: Named tuple of orbital indices (all indices other than momentum)
-- `momentum_grid::MomentumGrid`: Mapping from index values to physical momenta. 
-- `reciprocal_basis::NTuple{3, NTuple{3, Float64}}`: List of reciprocal lattice basis vectors
-- `params`: User-created struct of parameters. Used for convenience in accessing parameters
-    inside user-created functions.
+- `momentum_grid::MomentumGrid`: An instance of a momentum grid, which containts information about the gridpoints that are sampled and their overall structure.
+- `params`: User-created struct of parameters. Used for convenience in accessing parameters inside user-created functions, but is not accessed by any internal functionality.
 """
 struct ProblemSettings{D, N, MG <: MomentumGrid{D, N}, PP}
     iorbs::NamedTuple{<:Any, <:Tuple{Vararg{Index}}}
@@ -87,6 +95,23 @@ end
 
 abstract type OrderParameter end
 
+"""
+The result of a Hartree-Fock solution, including metadata about the solver termination and intermediate values
+
+# Fields
+- `ρ_final::ITensor`: The final converged density matrix from Hartree-Fock iteration
+- `converged::Bool`: Whether the solver terminated from error crossing below the configured convergence threshold, or for another reason
+- `preloaded::Bool`: Whether the result tensor was directly loaded from memory through the preload utility functions or not
+- `n_iter::Int`: The number of iterations of the solver before termination
+- `errors::Vector{Float64}`: A list of the iteration errors throughout the solving process. Depending on the settings passed to the solver, the length may or may not be the same as `n_iter`. 
+- `energies::Vector{Float64}`: (Optional) Currently unused
+- `ρ_trace::Vector{ITensor}`: (Optional) A list of ρ tensors recorded throughout the solving process. Depending on the settings passed to the solver, the length may or may not be the same as `n_iter`
+- `order_param_trace::Array{ComplexF64, 2}`: (Optional) The values of one or more order parameters evaluated throughout the solving process. Depending on the settings passed to the solver, the length may or may not be the same as `n_iter`
+- `order_params::Vector{OrderParameter}`: (Optional) The order parameters that were evaluated to obtain the values in `order_param_trace`
+
+# `ρ_final`, `ρ_trace` Indices
+Both `ρ_final` and the elements of `ρ_trace` have full indices.
+"""
 @with_kw struct HFResult
     ρ_final::ITensor
     converged::Bool
@@ -161,7 +186,7 @@ struct UniformMomentum <: MomentumStructure end
 
 @with_kw struct FoldedMomentum{N_fold, D} <: MomentumStructure
     Qs::NTuple{N_fold, SVector{D, Float64}}
-    truncation_limit = 2
+    truncation_limit::Int = 2
 end
 
 """

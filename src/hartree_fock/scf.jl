@@ -114,11 +114,7 @@ This struct has been defined to use keyword arguments in the constructor.
     Defaults to `0.1`.
 
 # `ρ0` Indices
-- `ikμ1`, `ikμ2`, `ikμ3`: Crystal momentum
-- `iorbs...`: Problem-specified orbital indices
-
-`ρ0` has indices `(ikμ1, ikμ2, ikμ3, iorbs..., iorbs...')`
-The two sets of orbital indices form the rows and columns of the density matrix at each ``k`` point.
+`ρ0` must have full indices.
 """
 @with_kw struct NaiveSCF <: HFMethod
     ρ0::Union{ITensor, Nothing} = nothing

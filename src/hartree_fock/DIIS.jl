@@ -88,7 +88,7 @@ function iterate_ρ_tens_diis(
 end
 
 """
-Settings for an instance of a solver using the naive self-consistent Fock method
+Settings for an instance of a solver using the Direct Inversion in the Iterative Subspace (DIIS) method
 
 This struct has been defined to use keyword arguments in the constructor.
 
@@ -97,18 +97,17 @@ This struct has been defined to use keyword arguments in the constructor.
     Exactly one of `filling_frac`, `μ` should be specified.
 - `μ::Real`: The chemical potential that the system is held at.
     Exactly one of `filling_frac`, `μ` should be specified.
+- `preload_history::AbstractVector{ITensor}`: The starting history that is used for the DIIS algorithm. Typically, a few iterations of ODA or SCF are used to populate the history before starting DIIS.
 - `termwise_tol::Real`: (Optional) If the error in Frobenius norm between iterations
     per ``k``-space point drops below this value, then computation exits early.
     Defaults to `1e-9`.
 - `max_iter::Int64`: (Optional) Maximum number of iterations to run before returning.
     Defaults to `60``.
+- `temperature::Union{Real, Function}`: (Optional) The temperature to use for determining filling of states during iteration. If specified, it can be a real number to remain fixed across all iterations, or a function to allow for varying temperature across iterations (simulated annealing). The function should take in the number of iterations as an integer and return the temperature value.
+- `projection::Function`: (Optional) A projection function which post-processes the tensor obtained at each iteration step. If specified, it should take an ITensor with full indices as input and return an ITensor with full indices.
 
-# `ρ0` Indices
-- `ikμ1`, `ikμ2`, `ikμ3`: Crystal momentum
-- `iorbs...`: Problem-specified orbital indices
-
-`ρ0` has indices `(ikμ1, ikμ2, ikμ3, iorbs..., iorbs...')`
-The two sets of orbital indices form the rows and columns of the density matrix at each ``k`` point.
+# `preload_history` Indices
+All elements of `preload_history` must have full indices
 """
 @with_kw struct DIISMethod <: HFMethod
     filling_frac::Union{Real, Nothing} = nothing

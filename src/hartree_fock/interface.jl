@@ -11,6 +11,30 @@ bypass caching, you probably should use one of these instead.
 function naive_SCF end
 
 """
+    run_ODA(problem::HFProblem, method::ODAMethod)
+
+Use ODA iteration to find the minimum energy state.
+
+Settings for the ODA solver method are passed in through the `method` struct.
+This function is called internally by [`get_interacting_state`](@ref) and [`get_interacting_bands`](@ref)
+depending on the method passed to them through their `solver_settings`. Unless you want to explicitly
+bypass caching, you probably should use one of these instead.
+"""
+function run_ODA end
+
+"""
+    run_DIIS(problem::HFProblem, method::DIISMethod)
+
+Use DIIS iteration to find the minimum energy state.
+
+Settings for the DIIS solver method are passed in through the `method` struct.
+This function is called internally by [`get_interacting_state`](@ref) and [`get_interacting_bands`](@ref)
+depending on the method passed to them through their `solver_settings`. Unless you want to explicitly
+bypass caching, you probably should use one of these instead.
+"""
+function run_DIIS end
+
+"""
     get_interacting_state(problem::HFProblem, solver_settings::SolverSettings)
 
 Get the state (density matrix) after solving the interacting Hartree-Fock problem
