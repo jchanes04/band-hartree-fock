@@ -110,3 +110,22 @@ function get_triangular_neighbor_indices(momentum_grid::TriangularGrid, ik_val::
 
     return result
 end
+
+function get_grid_triangles(momentum_grid::TriangularGrid)
+    triangles = NTuple{3,Int}[]
+
+    for ik in 1:length(momentum_grid.grid_k_points)
+        neighbors = get_triangular_neighbor_indices(momentum_grid, ik)
+
+        for j in 1:6
+            n1 = neighbors[j]
+            n2 = neighbors[mod1(j + 1, 6)]
+
+            if n1 != -1 && n2 != -1 && ik < n1 && ik < n2
+                push!(triangles, (ik, n1, n2))
+            end
+        end
+    end
+
+    return triangles
+end
