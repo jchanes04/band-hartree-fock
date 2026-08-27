@@ -202,11 +202,7 @@ Specifications for a physical Hartree-Fock problem, created by the user
 - `settings::ProblemSettings`: Settings for the specific problem instance
 
 # `hamiltonian` indices
-- `ikμ1`, `ikμ2`, `ikμ2`: Crystal momentum
-- `iorbs...`: Problem-specified orbital indices
-
-`hamiltonian` has indices `(ikμ1, ikμ2, ikμ3, iorbs..., iorbs...')`
-The two sets of orbital indices form the rows and columns of the Hamiltonian matrix at each ``k`` point.
+`hamiltonian` has full indices. Note that the unprimed orbital indices are used as the row indices and the primed orbital indices are used as the column indices.
 """
 struct HFProblem{
     D,
