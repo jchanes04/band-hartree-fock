@@ -1,4 +1,5 @@
-using Parameters, ITensors, StaticArrays
+using Parameters, ITensors, StaticArrays, FunctionWrappers
+import FunctionWrappers: FunctionWrapper
 
 abstract type MomentumDomain{D} end
 abstract type MomentumGrid{D, N} end
@@ -45,8 +46,9 @@ Instead, use the [`construct_triangular_grid`](@ref BandHartreeFock.Utils.constr
 """
 struct TriangularGrid{MD <: MomentumDomain, D} <: MomentumGrid{D, 1}
     domain::MD
-    index::Index
+    index::Index{Int64}
     num_layers::Int
+    offset_angle::Float64
     k_spacing::Float64
     grid_k_points::Vector{SVector{D, Float64}}
 end
@@ -59,7 +61,7 @@ This grid is not yet implemented into the rest of the library.
 struct CutoffGrid{D} <: MomentumGrid{D, 1}
     domain::ContinuumDomain{D}
     cutoff::Float64
-    index::Index
+    index::Index{Int64}
     grid_k_points::Vector{SVector{D, Float64}}
 end
 
@@ -73,8 +75,8 @@ This struct has been defined to use keyword arguments in the constructor.
 - `momentum_grid::MomentumGrid`: An instance of a momentum grid, which containts information about the gridpoints that are sampled and their overall structure.
 - `params`: User-created struct of parameters. Used for convenience in accessing parameters inside user-created functions, but is not accessed by any internal functionality.
 """
-struct ProblemSettings{D, N, MG <: MomentumGrid{D, N}, PP}
-    iorbs::NamedTuple{<:Any, <:Tuple{Vararg{Index}}}
+struct ProblemSettings{D, N, MG <: MomentumGrid{D, N}, PP, OT <: NamedTuple{<:Any, <:Tuple{Vararg{Index{Int64}}}}}
+    iorbs::OT
 
     momentum_grid::MG
 
@@ -87,8 +89,8 @@ ProblemSettings(; iorbs, momentum_grid, params) = ProblemSettings(iorbs, momentu
     folding_map::Dict{NTuple{N, Int}, Tuple{Int, Int}}
     unfolding_map::Dict{Tuple{Int, Int}, NTuple{N, Int}}
     RBZ_points::Vector{SVector{D, Float64}}
-    folding_index::Index
-    k_index::Index
+    folding_index::Index{Int64}
+    k_index::Index{Int64}
     combiner_tens::ITensor
     momentum_conservation_tens::ITensor
 end
@@ -146,7 +148,7 @@ This struct should generally not be constructed directly in user-side code.
 Instead, use the [`construct_central_interaction`](@ref BandHartreeFock.Utils.construct_central_interaction) function to create the interaction.
 """
 struct CentralInteraction <: AbstractInteraction
-    ft_potential::Function
+    ft_potential::FunctionWrapper{Float64, Tuple{Float64}}
     tensor::ITensor
 end
 
@@ -207,16 +209,17 @@ Specifications for a physical Hartree-Fock problem, created by the user
 struct HFProblem{
     D,
     N,
-    MG <: MomentumGrid{D},
+    MG <: MomentumGrid{D, N},
     P  <: AbstractInteraction,
     HT <: HartreeTreatment,
-    MS <: MomentumStructure
+    MS <: MomentumStructure,
+    PS <: ProblemSettings{D, N, MG}
 }
     hamiltonian::ITensor
     interaction::P
     hartree_treatment::HT
     momentum_structure::MS
-    settings::ProblemSettings{D, N, MG}
+    settings::PS
     cache::HFCache{D, N}
 end
 
