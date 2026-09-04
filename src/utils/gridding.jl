@@ -129,3 +129,72 @@ function get_grid_triangles(momentum_grid::TriangularGrid)
 
     return triangles
 end
+
+function interpolate_triangular_grid(
+    momentum_grid::TriangularGrid,
+    values::AbstractVector,
+    target::SVector{2,<:Real},
+)
+    points = momentum_grid.grid_k_points
+
+    # Actual Cartesian embedding of the axial coordinates.
+    i00 = axial_to_triangular_index(0, 0)
+    i10 = axial_to_triangular_index(1, 0)
+    i01 = axial_to_triangular_index(0, 1)
+
+    origin = points[i00]
+    a1 = points[i10] - origin
+    a2 = points[i01] - origin
+
+    # Cartesian -> axial.
+    # SMatrix uses column-major ordering
+    A = SMatrix{2,2,Float64}(
+        a1[1], a1[2],
+        a2[1], a2[2],
+    )
+
+    q̃, r̃ = A \ (target - origin)
+
+    q = floor(Int, q̃)
+    r = floor(Int, r̃)
+
+    fq = q̃ - q
+    fr = r̃ - r
+
+    # Helper which respects the finite grid.
+    function grid_index(q::Int, r::Int)
+        if max(abs(q), abs(r), abs(q + r)) > momentum_grid.num_layers
+            return -1
+        end
+
+        return axial_to_triangular_index(q, r)
+    end
+
+    if fq + fr <= 1
+        i1 = grid_index(q,     r)
+        i2 = grid_index(q + 1, r)
+        i3 = grid_index(q,     r + 1)
+
+        if i1 != -1 && i2 != -1 && i3 != -1
+            return (
+                (1 - fq - fr) * values[i1] +
+                fq * values[i2] +
+                fr * values[i3]
+            )
+        end
+    else
+        i1 = grid_index(q + 1, r + 1)
+        i2 = grid_index(q,     r + 1)
+        i3 = grid_index(q + 1, r)
+
+        if i1 != -1 && i2 != -1 && i3 != -1
+            return (
+                (fq + fr - 1) * values[i1] +
+                (1 - fq) * values[i2] +
+                (1 - fr) * values[i3]
+            )
+        end
+    end
+
+    return NaN
+end

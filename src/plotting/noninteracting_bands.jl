@@ -331,104 +331,54 @@ end
 function plot_3d_band_structure(
     problem::HFProblem{D, N, MG};
     band_num::Int64 = 1,
-    plot_kwargs::NamedTuple=NamedTuple()
+    plot_kwargs::NamedTuple = NamedTuple()
 ) where {D, N, MG <: TriangularGrid}
-    @unpack momentum_grid, = problem.settings
+
+    @unpack momentum_grid = problem.settings
 
     ik, = get_momentum_indices(momentum_grid)
 
     energies, _ = get_noninteracting_bands(problem)
     iband = uniqueind(energies, (ik,))
 
-    plt = plot(; legend=false)
-
-    grid_k_points = momentum_grid.grid_k_points
-
-    kx_idxs = Int[]
-    ky_idxs = Int[]
-    Es = Float64[]
-    handled_grid_idxs = Set{Int}()
-
-    leftmost_idx = 5 + 3 * momentum_grid.num_layers * (momentum_grid.num_layers - 1)
-    stack = [(leftmost_idx, 1, 1 + momentum_grid.num_layers)]  # (grid_idx, kx_idx, ky_idx)
-
-    while !isempty(stack)
-        grid_idx, kx_idx, ky_idx = pop!(stack)
-
-        if grid_idx in handled_grid_idxs
-            continue
-        end
-        push!(handled_grid_idxs, grid_idx)
-
-        push!(kx_idxs, kx_idx)
-        push!(ky_idxs, ky_idx)
-
-        energy_val = energies[
+    # Extract the energy at every triangular-grid point.
+    band_energies = [
+        energies[
             ik => grid_idx,
             iband => band_num
         ]
-        push!(Es, energy_val)
+        for grid_idx in 1:length(momentum_grid.grid_k_points)
+    ]
 
-        neighbors = get_triangular_neighbor_indices(momentum_grid, grid_idx)
+    # Bounding box of the triangular momentum grid.
+    kxs = first.(momentum_grid.grid_k_points)
+    kys = last.(momentum_grid.grid_k_points)
 
-        # Rightwards interpolation
-        if neighbors[1] != -1
-            itp_vals = [
-                energy_val,
-                energies[
-                    ik => neighbors[1],
-                    iband => band_num
-                ]
-            ]
+    kx_min, kx_max = extrema(kxs)
+    ky_min, ky_max = extrema(kys)
 
-            if neighbors[2] != -1
-                push!(itp_vals, energies[
-                    ik => neighbors[2],
-                    iband => band_num
-                ])
-            end
-            if neighbors[6] != -1
-                push!(itp_vals, energies[
-                    ik => neighbors[6],
-                    iband => band_num
-                ])
-            end
+    # 100 × 100 rectangular interpolation grid.
+    kx_grid = collect(range(kx_min, kx_max; length=100))
+    ky_grid = collect(range(ky_min, ky_max; length=100))
 
-            push!(kx_idxs, kx_idx + 1)
-            push!(ky_idxs, ky_idx)
+    E_grid = Matrix{Float64}(undef, length(ky_grid), length(kx_grid))
 
-            itp_energy_val = sum(itp_vals) / length(itp_vals)
-            push!(Es, itp_energy_val)
-        end
+    for (iy, ky) in enumerate(ky_grid)
+        for (ix, kx) in enumerate(kx_grid)
+            target = SVector(kx, ky)
 
-        # Push in reverse order of recursive calls
-        if neighbors[6] != -1
-            push!(stack, (neighbors[6], kx_idx + 1, ky_idx - 1))
-        end
-
-        if neighbors[2] != -1
-            push!(stack, (neighbors[2], kx_idx + 1, ky_idx + 1))
-        end
-
-        if neighbors[1] != -1
-            push!(stack, (neighbors[1], kx_idx + 2, ky_idx))
+            E_grid[iy, ix] = interpolate_triangular_grid(
+                momentum_grid,
+                band_energies,
+                target
+            )
         end
     end
 
-    kxs = [k[1] for k in grid_k_points]
-    kys = [k[2] for k in grid_k_points]
-
-    k_tol = momentum_grid.k_spacing / 100
-    kx_grid = sort(unique(kx -> kx == 0 ? 0.0 : kx, round(kx / k_tol) * k_tol for kx in kxs))
-    ky_grid = sort(unique(ky -> ky == 0 ? 0.0 : ky, round(ky / k_tol) * k_tol for ky in kys))
-
-    E_grid = fill(NaN, length(ky_grid), length(kx_grid))
-
-    for (kx_idx, ky_idx, E_val) in zip(kx_idxs, ky_idxs, Es)
-        E_grid[ky_idx, kx_idx] = E_val
-    end
+    plt = plot(; legend=false)
 
     surface!(
+        plt,
         kx_grid,
         ky_grid,
         E_grid;

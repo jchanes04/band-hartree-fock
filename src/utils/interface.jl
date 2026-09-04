@@ -161,3 +161,10 @@ Exactly one of `filling_frac`, `μ0` should be specified. The temperature parame
 Returns the noninteracting ground state `ρ` as an ITensor with full indices.
 """
 function get_noninteracting_state end
+
+"""
+    interpolate_triangular_grid(momentum_grid::TriangularGrid, values::AbstractVector, target::SVector{2,<:Real})
+
+Interpolates a value onto a target point using its values at vertices of a triangular grid.
+"""
+function interpolate_triangular_grid end
