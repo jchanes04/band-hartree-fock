@@ -197,9 +197,8 @@ function plot_filled_fermi_surface(
     num_filled_states = filling_frac * num_gridpoints * states_per_k
     μ = find_μ(energies, num_filled_states, T=T)
     iband = uniqueind(energies, momentum_indices)
-    occupancy_tens = map(x -> n_F(x, μ, T), energies * onehot(iband => band_num))
 
-    occupancies = Array{Float64}(undef, dim(ikx), dim(iky))
+    energy_grid = Array{Float64}(undef, dim(ikx), dim(iky))
     kxs = Float64[]
     kys = Float64[]
 
@@ -209,17 +208,17 @@ function plot_filled_fermi_surface(
         push!(kxs, kx)
         push!(kys, ky)
 
-        occ = occupancy_tens[
+        energy_grid[ikx_val, iky_val] = energies[
+            iband => band_num,
             ikx => ikx_val,
             iky => iky_val
         ]
-        occupancies[ikx_val, iky_val] = occ
     end
 
     unique_kxs = sort(unique(kxs))
     unique_kys = sort(unique(kys))
 
-    cnt = Contour.contour(unique_kxs, unique_kys, occupancies, 0.5)
+    cnt = Contour.contour(unique_kxs, unique_kys, energy_grid, μ)
     fs_plot = plot()
     for line in lines(cnt)
         line_kxs, line_kys = coordinates(line)
@@ -269,10 +268,9 @@ function plot_filled_fermi_surface(
     num_filled_states = filling_frac * num_gridpoints * states_per_k
     μ = find_μ(energies, num_filled_states, T=T)
     iband = uniqueind(energies, (ik,))
-    occupancy_tens = map(x -> n_F(x, μ, T), energies * onehot(iband => band_num))
 
     points = Tuple{Float64, Float64}[]
-    occ_vals = Float64[]
+    energy_vals = Float64[]
 
     for (ik_vals, k) in get_momentum_gridpoints(momentum_grid)
         ik_val, = ik_vals
@@ -281,9 +279,10 @@ function plot_filled_fermi_surface(
         push!(points, (kx, ky))
 
         push!(
-            occ_vals,
-            occupancy_tens[
+            energy_vals,
+            energies[
                 ik => ik_val,
+                iband => band_num
             ]
         )
     end
@@ -295,9 +294,10 @@ function plot_filled_fermi_surface(
             points[i],
             points[j],
             points[k],
-            occ_vals[i],
-            occ_vals[j],
-            occ_vals[k],
+            energy_vals[i],
+            energy_vals[j],
+            energy_vals[k],
+            μ
         )
 
         if segment !== nothing

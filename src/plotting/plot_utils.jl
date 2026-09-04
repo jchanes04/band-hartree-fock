@@ -11,8 +11,9 @@ function contour_edge_intersection(
     p2,
     occ1::Float64,
     occ2::Float64,
+    level::Float64
 )
-    t = (0.5 - occ1) / (occ2 - occ1)
+    t = (level - occ1) / (occ2 - occ1)
 
     return (
         (1 - t) * p1[1] + t * p2[1],
@@ -25,24 +26,27 @@ function triangle_contour_segment(
     p1,
     p2,
     p3,
-    occ1::Float64,
-    occ2::Float64,
-    occ3::Float64,
+    val1::Float64,
+    val2::Float64,
+    val3::Float64,
+    level::Float64
 )
     intersections = Tuple{Float64, Float64}[]
 
     edges = (
-        (p1, p2, occ1, occ2),
-        (p2, p3, occ2, occ3),
-        (p3, p1, occ3, occ1),
+        (p1, p2, val1, val2),
+        (p2, p3, val2, val3),
+        (p3, p1, val3, val1),
     )
 
     for (pa, pb, va, vb) in edges
-        if (va - 0.5) * (vb - 0.5) < 0
+        if (va - level) * (vb - level) < 0
             push!(
                 intersections,
                 contour_edge_intersection(
-                    pa, pb, va, vb
+                    pa, pb,
+                    va, vb,
+                    level
                 )
             )
         end
