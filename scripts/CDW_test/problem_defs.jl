@@ -22,7 +22,7 @@ end
 
 params = HamiltonianParams(
     t = 1.0,
-    V0 = 2.0
+    V0 = 12.0
 )
 
 settings = ProblemSettings(

@@ -112,7 +112,7 @@ The result of a Hartree-Fock solution, including metadata about the solver termi
 - `order_params::Vector{OrderParameter}`: (Optional) The order parameters that were evaluated to obtain the values in `order_param_trace`
 
 # `ρ_final`, `ρ_trace` Indices
-Both `ρ_final` and the elements of `ρ_trace` have full indices.
+Both `ρ_final` and the elements of `ρ_trace` have full/full-folded indices.
 """
 @with_kw struct HFResult
     ρ_final::ITensor

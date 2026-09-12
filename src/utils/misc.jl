@@ -90,6 +90,29 @@ function multiply_full_tensors(settings::ProblemSettings, T1::ITensor, T2::ITens
     return result
 end
 
+function multiply_full_folded_tensors(problem::HFProblem, T1::ITensor, T2::ITensor)
+    @unpack momentum_grid, iorbs = problem.settings
+    ikr, ifold = get_folding_indices(problem)
+    
+    iorbs_p = map(prime, iorbs)
+    iorbs_pp = map(prime, iorbs_p)
+
+    result = ITensor(ComplexF64, ikr, ifold, ifold', iorbs..., iorbs_p...)
+    for ikr_val in eachval(ikr)
+        T1_k = T1 * onehot(ikr => ikr_val)
+        T2_k = T2 * onehot(ikr => ikr_val)
+        
+        T1_swapped = swapinds(T1_k, (iorbs_p..., ifold'), (iorbs_pp..., ifold''))
+        T2_swapped = swapinds(T2_k, (iorbs..., ifold), (iorbs_pp..., ifold''))
+        
+        product_k = T1_swapped * T2_swapped
+
+        result += product_k * onehot(ikr => ikr_val)
+    end
+
+    return result
+end
+
 function trace_full_tensor(settings::ProblemSettings, T::ITensor)
     @unpack momentum_grid, iorbs = settings
 
@@ -101,11 +124,33 @@ function trace_full_tensor(settings::ProblemSettings, T::ITensor)
     return sum(orb_traced)
 end
 
+function trace_full_folded_tensor(settings::ProblemSettings, ifold::Index, T::ITensor)
+    @unpack momentum_grid, iorbs = settings
+
+    orb_traced = T
+    for iorb in iorbs
+        orb_traced = orb_traced * delta(iorb, iorb')
+    end
+
+    fold_traced = orb_traced * delta(ifold, ifold')
+
+    return sum(fold_traced)
+end
+
 function dag_full_tensor(settings::ProblemSettings, T::ITensor)
     @unpack iorbs, = settings
 
     iorbs_p = map(prime, iorbs)
 
     swapped = swapinds(T, (iorbs...,), (iorbs_p...,))
+    return conj(swapped)
+end
+
+function dag_full_folded_tensor(settings::ProblemSettings, ifold::Index, T::ITensor)
+    @unpack iorbs, = settings
+
+    iorbs_p = map(prime, iorbs)
+
+    swapped = swapinds(T, (iorbs..., ifold), (iorbs_p..., ifold'))
     return conj(swapped)
 end

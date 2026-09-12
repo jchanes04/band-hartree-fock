@@ -96,7 +96,7 @@ function construct_density_matrix_tensor(
     return ρ
 end
 
-function construct_unfolded_density_matrix_tensor(problem::HFProblem, wavefunctions::ITensor, mixings::ITensor)
+function construct_folded_density_matrix_tensor(problem::HFProblem, wavefunctions::ITensor, mixings::ITensor)
     @unpack iorbs, = problem.settings
     iorbs_p = map(prime, iorbs)
 

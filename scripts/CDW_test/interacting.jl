@@ -77,11 +77,10 @@ function main()
     end
 
     ss1 = SolverSettings(
-        method = NaiveSCF(
+        method = ODAMethod(
             filling_frac = filling_frac,
             max_iter=200,
-            mix_frac=0.2,
-            termwise_tol=1e-8,
+            termwise_tol=1e-6,
             ρ0 = ρ0
         ),
         key = :method1

@@ -5,13 +5,104 @@ using .Utils
 using .OrderParameters
 
 function iterate_ρ_tens_diis(
-    problem::HFProblem,
+    problem::HFProblem{D, N, MG, P, HT, MS},
     ρ_history::Vector{ITensor},
     resid_history::Vector{ITensor},
     HF_hamiltonian_history::Vector{ITensor};
     filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing,
     temperature::Union{Real, Nothing} = nothing
-)
+) where {D, N, N_fold, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}}
+    @unpack momentum_grid, iorbs = problem.settings
+    momentum_indices = get_momentum_indices(momentum_grid)
+    _, ifold = get_folding_indices(problem)
+    folding_tens = get_folding_tensor(problem)
+
+    history_length = length(ρ_history)
+
+    pulay_system_mat = Matrix{ComplexF64}(undef, history_length+1, history_length+1)
+    pulay_rhs = Vector{ComplexF64}(undef, history_length+1)
+
+    for i in 1:history_length
+        for j in i:history_length
+            resid_1 = resid_history[i]
+            resid_2 = resid_history[j]
+
+            prod_tens = multiply_full_folded_tensors(
+                problem,
+                dag_full_folded_tensor(problem.settings, ifold, resid_1),
+                resid_2
+            )
+
+            pulay_system_mat[i, j] = trace_full_folded_tensor(
+                problem.settings,
+                ifold,
+                prod_tens
+            )
+            pulay_system_mat[j, i] = conj(pulay_system_mat[i, j])
+        end
+    end
+
+    # @show pulay_system_mat
+
+    for i in 1:history_length
+        pulay_system_mat[i, end] = -1
+        pulay_system_mat[end, i] = -1
+        pulay_rhs[i] = 0 
+    end
+
+    pulay_system_mat[end, end] = 0
+    pulay_rhs[end] = -1
+
+    sol_vec = pulay_system_mat \ pulay_rhs
+    coeffs = sol_vec[1:history_length]
+
+    # @show coeffs
+
+
+
+    HF_hamiltonian_new = ITensor(ComplexF64, inds(HF_hamiltonian_history[end])...)
+    for i in 1:history_length
+        HF_hamiltonian_new += coeffs[i] * HF_hamiltonian_history[i]
+    end
+
+    energies, eigenwavefunctions = diagonalize_folded_hamiltonian(problem, HF_hamiltonian_new)
+
+    if temperature === nothing
+        T = 0.001
+    else
+        T = temperature
+    end
+
+    # Need to get rid of states at unallowed (ikr, ifold) combinations
+    folded_energies = energies * folding_tens
+
+    # If filling_frac is nothing, then chemical potential was fixed by the parent caller
+    if filling_frac === nothing
+        μ = μ0
+    else
+        states_per_k = prod(dim, values(iorbs))
+        # Fill based on number of true gridded momentum states
+        num_gridpoints = mapreduce(dim, *, momentum_indices)
+        num_filled_states = filling_frac * num_gridpoints * states_per_k
+        μ = find_μ(folded_energies, num_filled_states; T=T)
+    end
+
+    folded_mixings = map(x -> n_F(x, μ, T), folded_energies)
+    mixings = folded_mixings * folding_tens
+
+    ρ_new = construct_folded_density_matrix_tensor(problem, eigenwavefunctions, mixings)
+
+    return ρ_new, HF_hamiltonian_new
+end
+
+function iterate_ρ_tens_diis(
+    problem::HFProblem{D, N, MG, P, HT, MS},
+    ρ_history::Vector{ITensor},
+    resid_history::Vector{ITensor},
+    HF_hamiltonian_history::Vector{ITensor};
+    filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing,
+    temperature::Union{Real, Nothing} = nothing
+) where {D, N, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_grid, iorbs = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
 
@@ -104,10 +195,10 @@ This struct has been defined to use keyword arguments in the constructor.
 - `max_iter::Int64`: (Optional) Maximum number of iterations to run before returning.
     Defaults to `60``.
 - `temperature::Union{Real, Function}`: (Optional) The temperature to use for determining filling of states during iteration. If specified, it can be a real number to remain fixed across all iterations, or a function to allow for varying temperature across iterations (simulated annealing). The function should take in the number of iterations as an integer and return the temperature value.
-- `projection::Function`: (Optional) A projection function which post-processes the tensor obtained at each iteration step. If specified, it should take an ITensor with full indices as input and return an ITensor with full indices.
+- `projection::Function`: (Optional) A projection function which post-processes the tensor obtained at each iteration step. If specified, it should take an ITensor with full/full-folded indices as input and return an ITensor with full/full-folded indices.
 
 # `preload_history` Indices
-All elements of `preload_history` must have full indices
+All elements of `preload_history` must have full/full-folded indices
 """
 @with_kw struct DIISMethod <: HFMethod
     filling_frac::Union{Real, Nothing} = nothing

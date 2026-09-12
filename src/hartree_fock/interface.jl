@@ -45,7 +45,7 @@ cache entry. If the key already exists in the cache, then cached results may be 
 of recomputing.
 
 # `ρ` Indices
-`ρ` has full indices.
+`ρ` has full/full-folded indices.
 """
 function get_interacting_state end
 

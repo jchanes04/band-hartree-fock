@@ -1,73 +1,64 @@
 using Parameters, ITensors
 using ..BandHartreeFock
 
-function diagonalize_unfolded_hamiltonian(problem::HFProblem, H::ITensor)
+function diagonalize_folded_hamiltonian(problem::HFProblem, H::ITensor)
     @unpack momentum_grid, iorbs = problem.settings
-    momentum_indices = get_momentum_indices(momentum_grid)
-    folding_tens = get_folding_tensor(problem)
+
     ikr, ifold = get_folding_indices(problem)
 
-    momentum_indices_p = map(prime, momentum_indices)
+    ifold_p = prime(ifold)
     iorbs_p = map(prime, iorbs)
 
-    # ishermitian is not well documented and isn't totally implemented
-    # return to change if causes problems in the future
-    D, P = eigen(
-        H,
-        (momentum_indices..., iorbs...,),
-        (momentum_indices_p..., iorbs_p...,);
-        ishermitian = true
+    # Number of states in each k_red block
+    nstates = dim(ifold) * mapreduce(dim, *, values(iorbs))
+
+    iband = Index(nstates, "band")
+    iband_unsorted = Index(nstates, "band_unsorted")
+
+    rebanded_energies = ITensor(Float64, ikr, iband)
+    rebanded_wavefunctions = ITensor(
+        ComplexF64,
+        ikr,
+        ifold,
+        iorbs...,
+        iband
     )
-    ilink = commonind(D, P)
 
-    # Insert this k's data into the big tensors
-    one_index_D = ITensor(store(D).data, ilink)
+    for ikr_val in eachval(ikr)
 
-    eigenwavefunctions = replaceinds(P, (momentum_indices_p..., iorbs_p...), (momentum_indices..., iorbs...))
-    folded_wavefunctions = eigenwavefunctions * folding_tens
+        # Extract the (fold, fold', orb, orb') block
+        # corresponding to this reduced momentum.
+        H_block = H * onehot(ikr => ikr_val)
 
-    # We need to assign each eigenvector and eigenvalue to the
-    # kr block where the eigenvector lies most inside
-    norm2_tens = real.(abs2.(folded_wavefunctions))
-    ones_block = ITensor(Float64, ifold, iorbs...)
-    fill!(ones_block, 1.0)
-    block_norm2_tens = norm2_tens * ones_block
-    block_norm_tens = real(sqrt.(block_norm2_tens))
-    block_norm_array = Array(block_norm_tens, ikr, ilink)
+        # Diagonalize in the combined (fold, orb) space.
+        D, P = eigen(
+            H_block,
+            (ifold, iorbs...),
+            (ifold_p, iorbs_p...);
+            ishermitian = true
+        )
 
-    link_kr_assignments = [Int[] for _ in eachval(ikr)]
+        iband_at_kr = commonind(D, P)
 
-    for link_val in eachval(ilink)
-        ikr_val = argmax(block_norm_array[:, link_val])
-        push!(link_kr_assignments[ikr_val], link_val)
+        # Eigenvalues
+        D_unsorted = ITensor(store(D).data, iband_unsorted)
+
+        # Eigenvectors
+        P_unsorted = replaceinds(P, iband_at_kr => iband_unsorted)
+
+        permutation_positions = sortperm(real.(store(D).data))
+        permutation_tens = permutation_tensor(iband_unsorted, iband, permutation_positions)
+
+        # Put this k_red block into the output.
+        rebanded_energies += D_unsorted * permutation_tens * onehot(ikr => ikr_val)
+
+        P_sorted = swapinds(
+            P_unsorted * permutation_tens,
+            (iorbs_p..., ifold_p),
+            (iorbs..., ifold)
+        )
+        rebanded_wavefunctions += P_sorted * onehot(ikr => ikr_val)
     end
 
-    new_band_max = maximum(length.(link_kr_assignments))
-    if new_band_max > dim(ifold) * mapreduce(dim, *, values(iorbs))
-        throw(ErrorException("Invalid band assignment, likely caused by nonorthogonal wavefunctions"))
-    end
-
-    iband = Index(new_band_max, "band")
-
-    energy_band_combiner = ITensor(ikr, ilink, iband)
-    wavefunction_band_combiner = ITensor(ilink, iband)
-
-    for (ikr_val, link_list) in enumerate(link_kr_assignments)
-        for (b, link_val) in enumerate(link_list)
-            energy_band_combiner[
-                ikr => ikr_val,
-                ilink => link_val,
-                iband => b
-            ] = 1.0
-            wavefunction_band_combiner[
-                ilink => link_val,
-                iband => b
-            ] = 1.0
-        end
-    end
-
-    rebanded_wavefunctions = folded_wavefunctions * wavefunction_band_combiner
-    rebanded_energies = real(one_index_D * energy_band_combiner)
-
-    return rebanded_energies, rebanded_wavefunctions
+    return real(rebanded_energies), rebanded_wavefunctions
 end

@@ -13,7 +13,7 @@ function wrap_to_BZ(k::SVector{D, Float64}, momentum_domain::LatticeBZ{D}) where
 end
 
 function compute_RBZ_unfolding(problem::HFProblem{D, N, MG, P, HT, MS}) where
-    {D, N, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+    {D, N, MG <: MomentumGrid{D, N}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_grid, = problem.settings
 
     momentum_indices = get_momentum_indices(momentum_grid)
@@ -55,7 +55,7 @@ function compute_RBZ_unfolding(problem::HFProblem{D, N, MG, P, HT, MS}) where
 end
 
 function compute_RBZ_unfolding(problem::HFProblem{D, N, MG, P, HT, MS}) where
-    {D, N, MG <: MomentumGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum}
+    {D, N, N_fold, MG <: MomentumGrid{D, N}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}}
     @unpack momentum_structure, = problem
     @unpack momentum_grid, = problem.settings
     momentum_indices = get_momentum_indices(momentum_grid)
@@ -77,8 +77,8 @@ function compute_RBZ_unfolding(problem::HFProblem{D, N, MG, P, HT, MS}) where
     m_pseudoband_map = Dict(Tuple([0 for _ in Q_vectors]) => 1)
     pseudoband_m_map = Dict(1 => Tuple([0 for _ in Q_vectors]))
 
-    folding_map = Dict{NTuple{D, Int}, Tuple{Int, Int}}()
-    unfolding_map = Dict{Tuple{Int, Int}, NTuple{D, Int}}()
+    folding_map = Dict{NTuple{N, Int}, Tuple{Int, Int}}()
+    unfolding_map = Dict{Tuple{Int, Int}, NTuple{N, Int}}()
 
     # Identify unique Q lattice points within truncation limit
     # and track how to map all other Q lattice points to these canonical ones
@@ -339,4 +339,22 @@ function unfold_HF_tensor(problem::HFProblem, tens::ITensor)
     split_kr_tens = tens_relabled * diagonalize_kr_tens
 
     return split_kr_tens * folding_tens * folding_tens_p
+end
+
+function fold_full_tensor(problem::HFProblem, tens::ITensor)
+    @unpack momentum_grid, iorbs = problem.settings
+    iorbs_p = map(prime, iorbs)
+    
+    momentum_indices = get_momentum_indices(momentum_grid)
+    ikr, ifold = get_folding_indices(problem)
+    folding_map, _ = get_folding_maps(problem)
+
+    result = ITensor(ComplexF64, ikr, ifold, ifold', iorbs..., iorbs_p...)
+    for (ik_vals, _) in get_momentum_gridpoints(momentum_grid)
+        ikr_val, ifold_val = folding_map[ik_vals]
+        tens_block = tens * onehots(momentum_indices, ik_vals)
+        result += onehots((ikr, ifold, ifold'), (ikr_val, ifold_val, ifold_val)) * tens_block
+    end
+
+    return result
 end

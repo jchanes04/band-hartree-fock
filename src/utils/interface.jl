@@ -111,19 +111,43 @@ function create_C6_projection end
 Computes the Hermitian conjugate of a tensor with full indices.
 
 The `settings` parameter is used to identify which indices of the tensor are momentum indices and which are orbital indices. Since full tensors are assumed to be block-diagonal in momentum, the momentum indices are left unchanged, primed/unprimed orbital indices are swapped, and a complex conjugate is applied.
+
+Returns another `ITensor` with full indices.
 """
 function dag_full_tensor end
+
+"""
+    dag_full_folded_tensor(settings::ProblemSettings, ifold::Index, T::ITensor)
+
+Computes the Hermitian conjugate of a tensor with full-folded indices.
+
+The `settings` and `ifold` parameters are used to identify which indices of the tensor are momentum indices and which are orbital indices. Since full-folded tensors are assumed to be block-diagonal in reduced momentum, the reduced momentum indices are left unchanged, primed/unprimed orbital indices are swapped, and a complex conjugate is applied.
+
+Returns another `ITensor` with full-folded indices.
+"""
+function dag_full_folded_tensor end
 
 """
     multiply_full_tensors(settings::ProblemSettings, T1::ITensor, T2::ITensor)
 
 Computes the matrix product ``T_1 T_2`` of two tensors with full indices.
 
-The `settings` parameter is used to identify which indices of the tensor are momentum indices and which are orbital indices. Since full tensors are assumed to be block-diagonal in momentum, corresponding momentum blocks in the two tensors are multiplied together as matrices. The unprimed orbital indices of the tensors are treated as row indices and the primed indices are treated as column indices. 
+The `settings` parameter is used to identify which indices of the tensor are momentum indices and which are orbital/folding indices. Since full tensors are assumed to be block-diagonal in momentum, corresponding momentum blocks in the two tensors are multiplied together as matrices. The unprimed orbital indices of the tensors are treated as row indices and the primed indices are treated as column indices. 
 
 Returns another `ITensor` with full indices.
 """
 function multiply_full_tensors end
+
+"""
+    multiply_full_folded_tensors(problem::HFProblem, T1::ITensor, T2::ITensor)
+
+Computes the matrix product ``T_1 T_2`` of two tensors with full-folded indices.
+
+The problem settings and folding configuration in the `probelm` parameter are used to identify which indices of the tensor are momentum indices and which are orbital/folding indices. Since full-folded tensors are assumed to be block-diagonal in reduced momentum, corresponding reduced momentum blocks in the two tensors are multiplied together as matrices. The unprimed orbital indices of the tensors are treated as row indices and the primed indices are treated as column indices. 
+
+Returns another `ITensor` with full-folded indices.
+"""
+function multiply_full_folded_tensors end
 
 """
     trace_full_tensor(settings::ProblemSettings, T::ITensor)
@@ -133,6 +157,15 @@ Computes the trace of a tensor with full indices.
 The `settings` parameter is used to identify which indices of the tensor are momentum indices and which are orbital indices. Since full tensors are assumed to be block-diagonal in momentum, the trace is summed across all momentum indices, and only elements with identical primed and unprimed orbital index values are summed.
 """
 function trace_full_tensor end
+
+"""
+    trace_full_folded_tensor(settings::ProblemSettings, ifold::Index, T::ITensor)
+
+Computes the trace of a tensor with full-folded indices.
+
+The `settings` parameter is used to identify which indices of the tensor are momentum indices and which are orbital indices. Since full tensors are assumed to be block-diagonal in momentum, the trace is summed across all momentum indices, and only elements with identical primed and unprimed orbital index values are summed.
+"""
+function trace_full_folded_tensor end
 
 """
     get_noninteracting_bands(problem::HFProblem)
