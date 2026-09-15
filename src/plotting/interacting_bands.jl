@@ -1,4 +1,4 @@
-using Plots, ITensors, Parameters
+using Plots, ITensors, Parameters, NaturalNeighbours
 using ..BandHartreeFock
 using ..BandHartreeFock: AbstractInteraction, HartreeTreatment, UniformMomentum, FoldedMomentum, MomentumGrid
 using .Utils
@@ -235,11 +235,11 @@ function plot_bands_along_kaxis(
 end
 
 function plot_3d_band_structure(
-    problem::HFProblem, solver_settings::SolverSettings;
+    problem::HFProblem{D, N, MG, P, HT, MS}, solver_settings::SolverSettings;
     band_num::Int64 = 1,
     extrapolate::Bool = true,
     plot_kwargs::NamedTuple=NamedTuple()
-)
+) where {D, N, MG <: MomentumGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     # kx and ky are shorthand for k1 and k2 along the momentum grid
     # They are not necessarily axis-aligned
     @unpack momentum_grid, = problem.settings
@@ -369,10 +369,10 @@ function plot_3d_band_structure(
 end
 
 function plot_3d_band_structure(
-    problem::HFProblem{D, N, MG}, solver_settings::SolverSettings;
+    problem::HFProblem{D, N, MG, P, HT, MS}, solver_settings::SolverSettings;
     band_num::Int64 = 1,
     plot_kwargs::NamedTuple=NamedTuple()
-) where {D, N, MG <: TriangularGrid}
+) where {D, N, MG <: TriangularGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_grid, = problem.settings
 
     ik, = get_momentum_indices(momentum_grid)
@@ -467,6 +467,92 @@ function plot_3d_band_structure(
     for (kx_idx, ky_idx, E_val) in zip(kx_idxs, ky_idxs, Es)
         E_grid[ky_idx, kx_idx] = E_val
     end
+
+    surface!(
+        plt,
+        kx_grid,
+        ky_grid,
+        E_grid;
+        plot_kwargs...
+    )
+
+    xlabel!(plt, "k1")
+    ylabel!(plt, "k2")
+    zlabel!(plt, "Energy")
+    title!(plt, "Band $band_num")
+
+    return plt
+end
+
+function plot_3d_band_structure(
+    problem::HFProblem{D, N, MG, P, HT, MS}, solver_settings::SolverSettings;
+    folded = false,
+    band_num::Int64 = 1,
+    plot_kwargs::NamedTuple=NamedTuple()
+) where {D, N, N_fold, MG <: TriangularGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}}
+    if folded
+        return plot_3d_band_structure_folded(
+            problem, solver_settings;
+            band_num = band_num,
+            plot_kwargs = plot_kwargs
+        )
+    else
+        throw(ErrorException("Unfolded plotting not implemented yet"))
+    end
+end
+
+function plot_3d_band_structure_folded(
+    problem::HFProblem{D, N, MG, P, HT, MS}, solver_settings::SolverSettings;
+    band_num::Int64 = 1,
+    plot_kwargs::NamedTuple=NamedTuple()
+) where {D, N, N_fold, MG <: TriangularGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}}
+    @unpack momentum_grid, = problem.settings
+
+    ikr, _ = get_folding_indices(problem)
+
+    energies, _ = get_interacting_bands(problem, solver_settings)
+    iband = uniqueind(energies, (ikr,))
+
+    plt = plot(; legend=false)
+
+    _, reduced_k_points = get_RBZ(problem)
+
+    kxs = Int[]
+    kys = Int[]
+    Es = Float64[]
+    
+    for (ikr_val, kr) in enumerate(reduced_k_points)
+        kr_x, kr_y = kr
+        push!(kxs, kr_x)
+        push!(kys, kr_y)
+
+        energy_val = energies[ikr => ikr_val, iband => band_num]
+        push!(Es, energy_val)
+    end
+
+    itp = NaturalNeighbours.interpolate(kxs, kys, Es)
+    hull_vertices = convex_hull(reduced_k_points)
+    hull_polygon = VPolygon(hull_vertices)
+
+    min_kx = min([kr[1] for kr in reduced_k_points])
+    max_kx = max([kr[1] for kr in reduced_k_points])
+    kx_grid = LinRange(min_kx, max_kx, 100)
+    min_ky = min([kr[2] for kr in reduced_k_points])
+    max_ky = max([kr[2] for kr in reduced_k_points])
+    ky_grid = LinRange(min_ky, max_ky, 100)
+
+    itp_xs = vec([kx for kx in kx_grid, _ in ky_grid])
+    itp_ys = vec([ky for _ in kx_grid, ky in ky_grid])
+    itp_ks = vec([(kx, ky) for kx in kx_grid, ky in ky_grid])
+
+    itp_vals = itp(itp_xs, itp_ys; parallel=true)
+
+    E_list = [
+        k ∈ hull_polygon ? val : NaN
+        for (k, val) in zip(itp_ks, itp_vals)
+    ]
+
+    E_grid = reshape(E_list, length(kx_grid), length(ky_grid))'
 
     surface!(
         plt,

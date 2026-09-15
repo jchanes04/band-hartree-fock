@@ -13,17 +13,23 @@ using ..BandHartreeFock: ProblemSettings,
     UniformMomentum,
     FoldedMomentum,
     HFProblem,
-    CentralInteraction
+    FullTensor,
+    FullFoldedTensor,
+    CentralInteraction,
+    MomentumConservingInteraction
 
 include("interface.jl")
 
+include("tensor_operations.jl")
 include("misc.jl")
 include("folding.jl")
-include("problem_setup.jl")
+include("grid_construction.jl")
 include("gridding.jl")
 include("noninteracting_bands.jl")
 include("interacting_bands.jl")
+include("interaction_construction.jl")
 include("tensor_construction.jl")
+include("initialization.jl")
 include("symmetry.jl")
 
 export get_noninteracting_spectrum_at_k,
@@ -38,6 +44,8 @@ export get_noninteracting_spectrum_at_k,
     construct_central_interaction,
     construct_density_matrix_tensor,
     construct_folded_density_matrix_tensor,
+    construct_folded_ρ0,
+    construct_momentum_conserving_interaction,
     compute_fock_tensor,
     compute_hartree_tensor,
     construct_parallelogram_grid,
@@ -50,8 +58,10 @@ export get_noninteracting_spectrum_at_k,
     diagonalize_folded_hamiltonian,
     fold_full_tensor,
     get_RBZ,
+    get_canonical_folding,
     get_folding_tensor,
     get_folding_indices,
+    get_fold_offset_maps,
     get_momentum_gridpoints,
     get_momentum_indices,
     get_noninteracting_state,
@@ -64,7 +74,6 @@ export get_noninteracting_spectrum_at_k,
     permutation_tensor,
     trace_full_tensor,
     trace_full_folded_tensor,
-    unfold_HF_tensor,
     wrap_to_BZ
 
 end # module

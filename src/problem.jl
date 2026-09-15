@@ -85,14 +85,26 @@ end
 
 ProblemSettings(; iorbs, momentum_grid, params) = ProblemSettings(iorbs, momentum_grid, params)
 
-@with_kw struct MomentumFolding{D, N}
+@with_kw struct MomentumFolding{D, N, N_fold}
     folding_map::Dict{NTuple{N, Int}, Tuple{Int, Int}}
     unfolding_map::Dict{Tuple{Int, Int}, NTuple{N, Int}}
     RBZ_points::Vector{SVector{D, Float64}}
-    folding_index::Index{Int64}
-    k_index::Index{Int64}
-    combiner_tens::ITensor
-    momentum_conservation_tens::ITensor
+
+    RBZ_fold_to_m::Vector{Vector{NTuple{N_fold, Int}}} # [ikr][ifold] -> fold offset tuple
+    RBZ_m_to_fold::Vector{Dict{NTuple{N_fold, Int}, Int}} # [ikr][fold offset tuple] -> ifold
+    folding_indices::Vector{Index{Int64}}
+    combiner_tens::Vector{ITensor}
+    canonical_mappings::Dict{NTuple{N_fold, Int}, NTuple{N_fold, Int}}
+end
+
+abstract type AbstractFullTensor{N} end
+
+@with_kw struct FullTensor{N} <: AbstractFullTensor{N}
+    tensor::ITensor
+end
+
+@with_kw struct FullFoldedTensor <: AbstractFullTensor{1}
+    tensors::Vector{ITensor}
 end
 
 abstract type OrderParameter end
@@ -101,40 +113,40 @@ abstract type OrderParameter end
 The result of a Hartree-Fock solution, including metadata about the solver termination and intermediate values
 
 # Fields
-- `ρ_final::ITensor`: The final converged density matrix from Hartree-Fock iteration
+- `ρ_final::AbstractFullTensor`: The final converged density matrix from Hartree-Fock iteration
 - `converged::Bool`: Whether the solver terminated from error crossing below the configured convergence threshold, or for another reason
 - `preloaded::Bool`: Whether the result tensor was directly loaded from memory through the preload utility functions or not
 - `n_iter::Int`: The number of iterations of the solver before termination
 - `errors::Vector{Float64}`: A list of the iteration errors throughout the solving process. Depending on the settings passed to the solver, the length may or may not be the same as `n_iter`. 
 - `energies::Vector{Float64}`: (Optional) Currently unused
-- `ρ_trace::Vector{ITensor}`: (Optional) A list of ρ tensors recorded throughout the solving process. Depending on the settings passed to the solver, the length may or may not be the same as `n_iter`
+- `ρ_trace::Vector{AbstractFullTensor}`: (Optional) A list of ρ tensors recorded throughout the solving process. Depending on the settings passed to the solver, the length may or may not be the same as `n_iter`
 - `order_param_trace::Array{ComplexF64, 2}`: (Optional) The values of one or more order parameters evaluated throughout the solving process. Depending on the settings passed to the solver, the length may or may not be the same as `n_iter`
 - `order_params::Vector{OrderParameter}`: (Optional) The order parameters that were evaluated to obtain the values in `order_param_trace`
 
 # `ρ_final`, `ρ_trace` Indices
 Both `ρ_final` and the elements of `ρ_trace` have full/full-folded indices.
 """
-@with_kw struct HFResult
-    ρ_final::ITensor
+@with_kw struct HFResult{TensType <: AbstractFullTensor}
+    ρ_final::TensType
     converged::Bool
     preloaded::Bool
     n_iter::Int
     errors::Vector{Float64}
     energies::Union{Nothing, Vector{Float64}}
-    ρ_trace::Union{Nothing, Vector{ITensor}}
+    ρ_trace::Union{Nothing, Vector{TensType}}
     order_param_trace::Union{Nothing, Array{ComplexF64, 2}}
     order_params::Union{Nothing, Vector{OrderParameter}}
 end
 
 # Use explicit constructor to support defaults without breaking tooling
-mutable struct HFCache{D, N}
-    momentum_folding::Union{MomentumFolding{D}, Nothing}
+mutable struct HFCache{D, N, N_fold, TensType <: AbstractFullTensor}
+    momentum_folding::Union{MomentumFolding{D, N, N_fold}, Nothing}
     noninteracting_spectrum_at_k::Dict{NTuple{N, Int}, Vector{Float64}}
     noninteracting_state_at_k::Dict{NTuple{N, Int}, ITensor}
     noninteracting_bands::Union{Tuple{ITensor, ITensor}, Nothing}
     interacting_spectrum_at_k::Dict{Symbol, Dict{NTuple{N, Int}, Vector{Float64}}}
     interacting_bands::Dict{Symbol, Tuple{ITensor, ITensor}}
-    interacting_result::Dict{Symbol, HFResult}
+    interacting_result::Dict{Symbol, HFResult{TensType}}
 end
 
 abstract type AbstractInteraction end
@@ -142,13 +154,18 @@ abstract type AbstractInteraction end
 struct NoInteraction <: AbstractInteraction end
 
 """
-Data for a central/momentum-conserving interaction.
+Data for a central and momentum-conserving interaction.
 
 This struct should generally not be constructed directly in user-side code.
 Instead, use the [`construct_central_interaction`](@ref BandHartreeFock.Utils.construct_central_interaction) function to create the interaction.
 """
 struct CentralInteraction <: AbstractInteraction
     ft_potential::FunctionWrapper{Float64, Tuple{Float64}}
+    tensor::ITensor
+end
+
+struct MomentumConservingInteraction{D} <: AbstractInteraction
+    ft_potential::FunctionWrapper{Float64, Tuple{SVector{D, Float64}}}
     tensor::ITensor
 end
 
@@ -213,14 +230,15 @@ struct HFProblem{
     P  <: AbstractInteraction,
     HT <: HartreeTreatment,
     MS <: MomentumStructure,
-    PS <: ProblemSettings{D, N, MG}
+    PS <: ProblemSettings{D, N, MG},
+    C <: HFCache{D, N}
 }
     hamiltonian::ITensor
     interaction::P
     hartree_treatment::HT
     momentum_structure::MS
     settings::PS
-    cache::HFCache{D, N}
+    cache::C
 end
 
 function HFProblem(;
@@ -233,14 +251,22 @@ function HFProblem(;
     D  = typeof(settings).parameters[1]
     N  = typeof(settings).parameters[2]
 
-    cache = HFCache{D, N}(
+    if MS <: UniformMomentum
+        N_fold = 0
+        TensType = FullTensor{N}
+    else
+        N_fold = MS.parameters[1]
+        TensType = FullFoldedTensor
+    end
+
+    cache = HFCache{D, N, N_fold, TensType}(
         nothing, # momentum_folding
         Dict{NTuple{N, Int}, Vector{Float64}}(), # noninteracting_spectrum_at_k
         Dict{NTuple{N, Int}, ITensor}(), # noninteracting_state_at_k
         nothing, # noninteracting_bands
         Dict{Symbol, Dict{NTuple{N, Int}, Vector{Float64}}}(), # interacting_spectrum_at_k
         Dict{Symbol, Tuple{ITensor, ITensor}}(), # interacting_bands
-        Dict{Symbol, HFResult}() # interacting_result
+        Dict{Symbol, HFResult{TensType}}() # interacting_result
     )
 
     HFProblem(

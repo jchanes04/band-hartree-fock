@@ -9,7 +9,10 @@ using ..BandHartreeFock: HFProblem,
     UniformMomentum,
     ProblemSettings,
     OrderParameter,
-    HFResult
+    HFResult,
+    FoldedMomentum,
+    FullTensor,
+    FullFoldedTensor
 import ..Utils
 
 include("interface.jl")
@@ -18,6 +21,7 @@ include("operators.jl")
 include("wrapper.jl")
 include("helpers.jl")
 include("symmetry.jl")
+include("folding.jl")
 
 export construct_scalar_order_parameter,
     OperatorOrderParameter,
@@ -25,6 +29,7 @@ export construct_scalar_order_parameter,
     SymmetryOrderParameter,
     OrderParameterList,
     find_op_by_key,
-    find_op_trace
+    find_op_trace,
+    FoldedOperatorOrderParameter
 
 end # module

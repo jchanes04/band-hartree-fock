@@ -24,6 +24,8 @@ export
     ContinuumDomain,
     LatticeBZ,
     OrderParameter,
+    FullTensor,
+    FullFoldedTensor,
     remove_interacting_cache_entry!
 
 end # module

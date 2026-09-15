@@ -6,8 +6,15 @@ function n_F(E, μ, T)
     return 1.0 / (exp((E - μ)/T) + 1.0)
 end
 
-function expected_filling(energy_tens::ITensor, μ::Real; T::Real=0.1)
-    return sum(map(x -> n_F(x, μ, T), energy_tens))
+function expected_filling(energies::AbstractVector{<:Real}, μ::Real; T::Real=0.1)
+    return sum(map(x -> n_F(x, μ, T), energies))
+end
+
+function expected_filling(energies::AbstractVector{<:AbstractVector{<:Real}}, μ::Real; T::Real=0.1)
+    return sum(map(
+        elist -> sum(map(x -> n_F(x, μ, T), elist)),
+        energies
+    ))
 end
 
 function find_μ(energy_tens::ITensor, num_filled_states::Real; T::Real=0.1)
@@ -17,6 +24,49 @@ function find_μ(energy_tens::ITensor, num_filled_states::Real; T::Real=0.1)
     # Include a range underneath minimum energy because Fermi level is not guaranteed to
     # lie in between energies when they are close or T is high
     return find_zero(μ -> expected_filling(energy_tens, μ, T=T) - num_filled_states, (min_μ - 10*T, max_μ + 10*T))
+end
+
+function find_μ(
+    energies::AbstractVector{<:AbstractVector{<:Real}},
+    num_filled_states::Real;
+    T::Real = 0.1
+)
+    T > 0 || throw(ArgumentError("T must be positive."))
+
+    num_states = sum(length, energies)
+
+    0 < num_filled_states < num_states || throw(
+        ArgumentError(
+            "At finite temperature, num_filled_states must lie strictly " *
+            "between 0 and $num_states; got $num_filled_states."
+        )
+    )
+
+    min_E = minimum(minimum, energies)
+    max_E = maximum(maximum, energies)
+
+    f(μ) = expected_filling(energies, μ; T=T) - num_filled_states
+
+    # Initial physically sensible bracket.
+    scale = max(10T, max_E - min_E)
+
+    μ_lo = min_E - scale
+    μ_hi = max_E + scale
+
+    # N(μ) is monotonically increasing.
+    while f(μ_lo) > 0
+        μ_lo -= scale
+        scale *= 2
+    end
+
+    scale = max(10T, max_E - min_E)
+
+    while f(μ_hi) < 0
+        μ_hi += scale
+        scale *= 2
+    end
+
+    return find_zero(f, (μ_lo, μ_hi))
 end
 
 function onehots(indices::NTuple{N, Index}, values::NTuple{N, Int64}) where N
@@ -90,29 +140,6 @@ function multiply_full_tensors(settings::ProblemSettings, T1::ITensor, T2::ITens
     return result
 end
 
-function multiply_full_folded_tensors(problem::HFProblem, T1::ITensor, T2::ITensor)
-    @unpack momentum_grid, iorbs = problem.settings
-    ikr, ifold = get_folding_indices(problem)
-    
-    iorbs_p = map(prime, iorbs)
-    iorbs_pp = map(prime, iorbs_p)
-
-    result = ITensor(ComplexF64, ikr, ifold, ifold', iorbs..., iorbs_p...)
-    for ikr_val in eachval(ikr)
-        T1_k = T1 * onehot(ikr => ikr_val)
-        T2_k = T2 * onehot(ikr => ikr_val)
-        
-        T1_swapped = swapinds(T1_k, (iorbs_p..., ifold'), (iorbs_pp..., ifold''))
-        T2_swapped = swapinds(T2_k, (iorbs..., ifold), (iorbs_pp..., ifold''))
-        
-        product_k = T1_swapped * T2_swapped
-
-        result += product_k * onehot(ikr => ikr_val)
-    end
-
-    return result
-end
-
 function trace_full_tensor(settings::ProblemSettings, T::ITensor)
     @unpack momentum_grid, iorbs = settings
 
@@ -124,19 +151,6 @@ function trace_full_tensor(settings::ProblemSettings, T::ITensor)
     return sum(orb_traced)
 end
 
-function trace_full_folded_tensor(settings::ProblemSettings, ifold::Index, T::ITensor)
-    @unpack momentum_grid, iorbs = settings
-
-    orb_traced = T
-    for iorb in iorbs
-        orb_traced = orb_traced * delta(iorb, iorb')
-    end
-
-    fold_traced = orb_traced * delta(ifold, ifold')
-
-    return sum(fold_traced)
-end
-
 function dag_full_tensor(settings::ProblemSettings, T::ITensor)
     @unpack iorbs, = settings
 
@@ -146,11 +160,206 @@ function dag_full_tensor(settings::ProblemSettings, T::ITensor)
     return conj(swapped)
 end
 
-function dag_full_folded_tensor(settings::ProblemSettings, ifold::Index, T::ITensor)
-    @unpack iorbs, = settings
+# ----------------------------------------------------------------------
+# Single-RBZ-block helpers
+# ----------------------------------------------------------------------
 
-    iorbs_p = map(prime, iorbs)
+"""
+Matrix product of two folded blocks at the same reduced momentum.
 
-    swapped = swapinds(T, (iorbs..., ifold), (iorbs_p..., ifold'))
+Both A and B have indices
+
+    (ifold, ifold', iorbs..., iorbs'...)
+
+where `ifold` is local to this RBZ point.
+"""
+function multiply_folded_blocks(
+    iorbs::NamedTuple,
+    ifold::Index,
+    A::ITensor,
+    B::ITensor
+)
+    orb_inds = Tuple(values(iorbs))
+    orb_inds_p = map(prime, orb_inds)
+    orb_inds_pp = map(prime, orb_inds_p)
+
+    ifold_p = prime(ifold)
+    ifold_pp = prime(ifold_p)
+
+    # A:
+    #
+    #   (row, col)
+    #       ->
+    #   (row, temporary)
+    #
+    A_contract = swapinds(
+        A,
+        (orb_inds_p..., ifold_p),
+        (orb_inds_pp..., ifold_pp)
+    )
+
+    # B:
+    #
+    #   (row, col)
+    #       ->
+    #   (temporary, col)
+    #
+    B_contract = swapinds(
+        B,
+        (orb_inds..., ifold),
+        (orb_inds_pp..., ifold_pp)
+    )
+
+    # Contracts the temporary orbital + folding indices.
+    return A_contract * B_contract
+end
+
+
+"""
+Trace of a single folded block over both orbital and local folding indices.
+"""
+function trace_folded_block(
+    iorbs::NamedTuple,
+    ifold::Index,
+    T::ITensor
+)
+    orb_inds = Tuple(values(iorbs))
+
+    traced = T
+
+    for iorb in orb_inds
+        traced *= delta(iorb, prime(iorb))
+    end
+
+    traced *= delta(ifold, prime(ifold))
+
+    return sum(traced)
+end
+
+
+"""
+Hermitian conjugate of a single folded block.
+"""
+function dag_folded_block(
+    iorbs::NamedTuple,
+    ifold::Index,
+    T::ITensor
+)
+    orb_inds = Tuple(values(iorbs))
+    orb_inds_p = map(prime, orb_inds)
+
+    swapped = swapinds(
+        T,
+        (orb_inds..., ifold),
+        (orb_inds_p..., prime(ifold))
+    )
+
     return conj(swapped)
+end
+
+function multiply_full_folded_tensors(
+    problem::HFProblem,
+    T1::FullFoldedTensor,
+    T2::FullFoldedTensor
+)
+    @unpack iorbs = problem.settings
+
+    folding_indices = get_folding_indices(problem)
+
+    nkr = length(folding_indices)
+
+    length(T1.tensors) == nkr || throw(
+        DimensionMismatch(
+            "T1 has $(length(T1.tensors)) RBZ blocks, expected $nkr."
+        )
+    )
+
+    length(T2.tensors) == nkr || throw(
+        DimensionMismatch(
+            "T2 has $(length(T2.tensors)) RBZ blocks, expected $nkr."
+        )
+    )
+
+    result_tensors = Vector{ITensor}(undef, nkr)
+
+    for ikr in 1:nkr
+        ifold = folding_indices[ikr]
+
+        result_tensors[ikr] = multiply_folded_blocks(
+            iorbs,
+            ifold,
+            T1.tensors[ikr],
+            T2.tensors[ikr]
+        )
+    end
+
+    return FullFoldedTensor(
+        tensors = result_tensors
+    )
+end
+
+
+function trace_full_folded_tensor(
+    problem::HFProblem,
+    T::FullFoldedTensor
+)
+    @unpack iorbs = problem.settings
+
+    folding_indices = get_folding_indices(problem)
+
+    nkr = length(folding_indices)
+
+    length(T.tensors) == nkr || throw(
+        DimensionMismatch(
+            "Tensor has $(length(T.tensors)) RBZ blocks, expected $nkr."
+        )
+    )
+
+    result = zero(ComplexF64)
+
+    for ikr in 1:nkr
+        ifold = folding_indices[ikr]
+
+        result += trace_folded_block(
+            iorbs,
+            ifold,
+            T.tensors[ikr]
+        )
+    end
+
+    return result
+end
+
+
+function dag_full_folded_tensor(
+    problem::HFProblem,
+    T::FullFoldedTensor
+)
+    @unpack iorbs = problem.settings
+
+    folding_indices = get_folding_indices(problem)
+
+    nkr = length(folding_indices)
+
+    length(T.tensors) == nkr || throw(
+        DimensionMismatch(
+            "Tensor has $(length(T.tensors)) RBZ blocks, expected $nkr."
+        )
+    )
+
+    result_tensors = Vector{ITensor}(undef, nkr)
+
+    for ikr in 1:nkr
+        ifold = folding_indices[ikr]
+
+        result_tensors[ikr] = dag_folded_block(
+            iorbs,
+            ifold,
+            T.tensors[ikr]
+        )
+    end
+
+    return FullFoldedTensor(
+        tensors = result_tensors
+    )
 end

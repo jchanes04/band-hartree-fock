@@ -1,64 +1,129 @@
 using Parameters, ITensors
 using ..BandHartreeFock
 
-function diagonalize_folded_hamiltonian(problem::HFProblem, H::ITensor)
-    @unpack momentum_grid, iorbs = problem.settings
+function diagonalize_folded_hamiltonian(
+    problem::HFProblem{D, N, MG, P, HT, MS},
+    tens::FullFoldedTensor
+) where {
+    D, N, N_fold, MG, P, HT,
+    MS <: FoldedMomentum{N_fold, D}
+}
+    @unpack iorbs = problem.settings
 
-    ikr, ifold = get_folding_indices(problem)
-
-    ifold_p = prime(ifold)
-    iorbs_p = map(prime, iorbs)
-
-    # Number of states in each k_red block
-    nstates = dim(ifold) * mapreduce(dim, *, values(iorbs))
-
-    iband = Index(nstates, "band")
-    iband_unsorted = Index(nstates, "band_unsorted")
-
-    rebanded_energies = ITensor(Float64, ikr, iband)
-    rebanded_wavefunctions = ITensor(
-        ComplexF64,
-        ikr,
-        ifold,
-        iorbs...,
-        iband
+    folding = problem.cache.momentum_folding
+    folding === nothing && error(
+        "Cannot diagonalize folded Hamiltonian: momentum folding has not been computed."
     )
 
-    for ikr_val in eachval(ikr)
+    nkr = length(folding.RBZ_points)
 
-        # Extract the (fold, fold', orb, orb') block
-        # corresponding to this reduced momentum.
-        H_block = H * onehot(ikr => ikr_val)
+    length(tens.tensors) == nkr || throw(
+        DimensionMismatch(
+            "Folded tensor contains $(length(tens.tensors)) RBZ blocks, " *
+            "but momentum folding contains $nkr RBZ points."
+        )
+    )
 
-        # Diagonalize in the combined (fold, orb) space.
-        D, P = eigen(
-            H_block,
-            (ifold, iorbs...),
-            (ifold_p, iorbs_p...);
+    orb_inds = Tuple(values(iorbs))
+    orb_inds_p = map(prime, orb_inds)
+
+    norb_states = prod(dim(i) for i in orb_inds)
+
+    # Ragged results: the number of states can vary with ikr.
+    result_energies = Vector{Vector{Float64}}(undef, nkr)
+    result_wavefunctions = Vector{ITensor}(undef, nkr)
+    result_band_indices = Vector{Index{Int64}}(undef, nkr)
+
+    for ikr in 1:nkr
+        Hk = tens.tensors[ikr]
+
+        # This is the LOCAL folding index for this RBZ point.
+        ifold = folding.folding_indices[ikr]
+        ifold_p = prime(ifold)
+
+        nstates = dim(ifold) * norb_states
+
+        # Optional but useful while migrating the code.
+        @assert ifold in inds(Hk)
+        @assert ifold_p in inds(Hk)
+
+        for iorb in orb_inds
+            @assert iorb in inds(Hk)
+            @assert prime(iorb) in inds(Hk)
+        end
+
+        # ------------------------------------------------------------
+        # Diagonalize this local RBZ block directly.
+        # ------------------------------------------------------------
+
+        Dk, Uk = eigen(
+            Hk,
+            (ifold, orb_inds...),
+            (ifold_p, orb_inds_p...);
             ishermitian = true
         )
 
-        iband_at_kr = commonind(D, P)
+        # Dk has diagonal storage. Extracting the store directly avoids
+        # turning it into a dense matrix.
+        Ek = Float64.(real.(store(Dk).data))
 
-        # Eigenvalues
-        D_unsorted = ITensor(store(D).data, iband_unsorted)
-
-        # Eigenvectors
-        P_unsorted = replaceinds(P, iband_at_kr => iband_unsorted)
-
-        permutation_positions = sortperm(real.(store(D).data))
-        permutation_tens = permutation_tensor(iband_unsorted, iband, permutation_positions)
-
-        # Put this k_red block into the output.
-        rebanded_energies += D_unsorted * permutation_tens * onehot(ikr => ikr_val)
-
-        P_sorted = swapinds(
-            P_unsorted * permutation_tens,
-            (iorbs_p..., ifold_p),
-            (iorbs..., ifold)
+        length(Ek) == nstates || throw(
+            DimensionMismatch(
+                "Diagonalization at RBZ point $ikr returned $(length(Ek)) " *
+                "eigenvalues, expected $nstates."
+            )
         )
-        rebanded_wavefunctions += P_sorted * onehot(ikr => ikr_val)
+
+        # ------------------------------------------------------------
+        # Sort eigenvalues and reorder eigenvectors identically.
+        # ------------------------------------------------------------
+
+        permutation = sortperm(Ek)
+
+        Ek_sorted = Ek[permutation]
+
+        # Eigenvector index created internally by eigen().
+        iband_unsorted = commonind(Dk, Uk)
+
+        iband = Index(nstates, "band,kr=$ikr")
+
+        # R maps:
+        #
+        #     sorted band new_idx
+        #         -> unsorted eigenvector permutation[new_idx]
+        #
+        # Contracting Uk * R therefore permutes the eigenvector columns
+        # into the same order as Ek_sorted.
+        R = ITensor(iband_unsorted, iband)
+
+        for (new_idx, old_idx) in enumerate(permutation)
+            R[
+                iband_unsorted => old_idx,
+                iband => new_idx
+            ] = 1.0
+        end
+
+        Uk_sorted = Uk * R
+
+        # eigen() returns eigenvectors on the right/primed physical indices.
+        # Convert to our convention:
+        #
+        #     U[ifold, orb..., band]
+        #
+        Uk_reindexed = replaceinds(
+            Uk_sorted,
+            (ifold_p, orb_inds_p...),
+            (ifold, orb_inds...)
+        )
+
+        result_energies[ikr] = Ek_sorted
+        result_wavefunctions[ikr] = Uk_reindexed
+        result_band_indices[ikr] = iband
     end
 
-    return real(rebanded_energies), rebanded_wavefunctions
+    return (
+        energies = result_energies,
+        wavefunctions = result_wavefunctions,
+        band_indices = result_band_indices
+    )
 end

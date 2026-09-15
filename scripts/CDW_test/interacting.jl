@@ -35,7 +35,6 @@ function main()
     # energies, wv = get_noninteracting_bands(problem)
 
     # momentum_indices = get_momentum_indices(momentum_grid)
-    ikr, ifold = get_folding_indices(problem)
     # num_gridpoints = mapreduce(x -> dim(x), *, momentum_indices)
     # num_filled_states = filling_frac * num_gridpoints
     # μ = find_μ(energies, num_filled_states, T=0.001)
@@ -44,37 +43,10 @@ function main()
     # ρ0 = construct_density_matrix_tensor(problem, wv, mixings)
     # add_traceless_hermitian_noise!(ρ0, ikr, ifold, iorb; ε = 1e-2)
 
-    ρ0 = ITensor(ikr, ifold, ifold', iorb, iorb')
-    for ikr_val in eachval(ikr)
-        ρ0[
-            ikr => ikr_val,
-            ifold => 1,
-            ifold' => 1,
-            iorb => 1,
-            iorb' => 1
-        ] = 0.5
-        ρ0[
-            ikr => ikr_val,
-            ifold => 2,
-            ifold' => 2,
-            iorb => 1,
-            iorb' => 1
-        ] = 0.5
-        ρ0[
-            ikr => ikr_val,
-            ifold => 1,
-            ifold' => 2,
-            iorb => 1,
-            iorb' => 1
-        ] = 0.01
-        ρ0[
-            ikr => ikr_val,
-            ifold => 2,
-            ifold' => 1,
-            iorb => 1,
-            iorb' => 1
-        ] = 0.01
-    end
+    ρ0 = construct_folded_ρ0(
+        problem;
+        occupation = 0.5, coherence = 0.01, orbital = 1
+    )
 
     ss1 = SolverSettings(
         method = ODAMethod(
@@ -88,20 +60,28 @@ function main()
 
     ρ = get_interacting_state(problem, ss1)
 
-    # @show ρ
+    # @show ρ.tensors
 
-    Φ = 0.0
-    for ikr_val in eachval(ikr)
-        Φ += ρ[
-            ikr => ikr_val,
-            iorb => 1,
-            iorb' => 1,
-            ifold => 1,
-            ifold' => 2
-        ] / dim(ikr)
-    end
+    cdw_op = FoldedOperatorOrderParameter(
+        m_row = (0,),
+        m_col = (1,),
+        orbital_operator =
+            onehot(iorb => 1) * onehot(iorb' => 1),
+        key = :cdw
+    )
 
-    @show Φ
+    # Φ = 0.0
+    # for ikr_val in eachval(ikr)
+    #     Φ += ρ[
+    #         ikr => ikr_val,
+    #         iorb => 1,
+    #         iorb' => 1,
+    #         ifold => 1,
+    #         ifold' => 2
+    #     ] / dim(ikr)
+    # end
+
+    @show cdw_op(problem, ρ)
 
     # interacting_plot = plot_bands_along_grid_slice(problem, ss1)
     # display(interacting_plot)
