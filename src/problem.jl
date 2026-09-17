@@ -144,8 +144,13 @@ mutable struct HFCache{D, N, N_fold, TensType <: AbstractFullTensor}
     noninteracting_spectrum_at_k::Dict{NTuple{N, Int}, Vector{Float64}}
     noninteracting_state_at_k::Dict{NTuple{N, Int}, ITensor}
     noninteracting_bands::Union{Tuple{ITensor, ITensor}, Nothing}
-    interacting_spectrum_at_k::Dict{Symbol, Dict{NTuple{N, Int}, Vector{Float64}}}
-    interacting_bands::Dict{Symbol, Tuple{ITensor, ITensor}}
+    interacting_bands::Dict{
+        Symbol, 
+        Union{
+            Tuple{ITensor, ITensor},
+            Tuple{Vector{Vector{Float64}}, Vector{ITensor}}
+        }
+    }
     interacting_result::Dict{Symbol, HFResult{TensType}}
 end
 
@@ -264,8 +269,13 @@ function HFProblem(;
         Dict{NTuple{N, Int}, Vector{Float64}}(), # noninteracting_spectrum_at_k
         Dict{NTuple{N, Int}, ITensor}(), # noninteracting_state_at_k
         nothing, # noninteracting_bands
-        Dict{Symbol, Dict{NTuple{N, Int}, Vector{Float64}}}(), # interacting_spectrum_at_k
-        Dict{Symbol, Tuple{ITensor, ITensor}}(), # interacting_bands
+        Dict{
+            Symbol,
+            Union{
+                Tuple{ITensor, ITensor},
+                Tuple{Vector{Vector{Float64}}, Vector{ITensor}}
+            }
+        }(), # interacting_bands
         Dict{Symbol, HFResult{TensType}}() # interacting_result
     )
 

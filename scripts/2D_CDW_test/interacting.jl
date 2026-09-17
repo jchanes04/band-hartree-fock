@@ -1,12 +1,15 @@
-using LinearAlgebra, ITensors, Parameters
+using LinearAlgebra, ITensors, Parameters, Plots, PlotlyJS
 include("problem_defs.jl")
 
 using BandHartreeFock
+using BandHartreeFock.Plotting
 using BandHartreeFock.Utils
 using BandHartreeFock.HartreeFock
 using BandHartreeFock.OrderParameters
 
 println("Done compiling!")
+
+plotlyjs()
 
 num_k_points = (16, 16)
 
@@ -58,19 +61,84 @@ function main()
             key = :method1
         )
 
-        ρ = get_interacting_state(problem, ss1)
+        # ρ = get_interacting_state(problem, ss1)
 
-        # @show ρ.tensors
+        # # @show ρ.tensors
 
-        cdw_op = FoldedOperatorOrderParameter(
-            m_row = (0,),
-            m_col = (1,),
-            orbital_operator =
-                onehot(iorb => 1) * onehot(iorb' => 1),
-            key = :cdw
+        # cdw_op = FoldedOperatorOrderParameter(
+        #     m_row = (0,),
+        #     m_col = (1,),
+        #     orbital_operator =
+        #         onehot(iorb => 1) * onehot(iorb' => 1),
+        #     key = :cdw
+        # )
+
+        # @show cdw_op(problem, ρ)
+
+        # bandplot_3d = plot_3d_band_structure(
+        #     problem;
+        #     band_num = 1,
+        # )
+        # display(bandplot_3d)
+
+        # bandplot_3d = plot_3d_band_structure(
+        #     problem;
+        #     band_num = 2
+        # )
+        # display(bandplot_3d)
+
+        # bandplot_3d = plot_3d_band_structure(
+        #     problem;
+        #     band_num = 1,
+        #     unfolded = true
+        # )
+        # display(bandplot_3d)
+
+
+
+        # bandplot_kx = plot_bands_along_grid_slice(
+        #     problem, 1;
+        # )
+        # display(bandplot_kx)
+
+        # bandplot_kx = plot_bands_along_grid_slice(
+        #     problem, 1;
+        #     unfolded = true
+        # )
+        # display(bandplot_kx)
+
+
+        # bandplot_slice = plot_bands_along_direction(
+        #     problem, ss1, (1, 1);
+        # )
+        # display(bandplot_slice)
+
+        # bandplot_slice = plot_bands_along_direction(
+        #     problem, ss1, (1, 1);
+        #     unfolded = true
+        # )
+        # display(bandplot_slice)
+
+
+
+        bandplot_3d = plot_3d_band_structure(
+            problem, ss1;
+            band_num = 1,
         )
+        display(bandplot_3d)
 
-        @show cdw_op(problem, ρ)
+        bandplot_3d = plot_3d_band_structure(
+            problem, ss1;
+            band_num = 2
+        )
+        display(bandplot_3d)
+
+        bandplot_3d = plot_3d_band_structure(
+            problem, ss1;
+            band_num = 1,
+            unfolded = true
+        )
+        display(bandplot_3d)
     end
 end
 

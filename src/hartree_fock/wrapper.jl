@@ -143,20 +143,41 @@ function get_interacting_bands(
     problem::HFProblem{D, N, MG, P, HT, MS}, solver_settings::SolverSettings
 ) where {
     D, N, N_fold,
-    MG <: MomentumGrid{D}, P <: Union{CentralInteraction, MomentumConservingInteraction},
+    MG <: MomentumGrid{D}, P <: AbstractInteraction,
     HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}
 }
     bands = memoize_dict!(problem.cache, :interacting_bands, solver_settings.key) do
-        @unpack momentum_grid, iorbs = problem.settings
-        momentum_indices = get_momentum_indices(momentum_grid)
-        
         ρ = get_interacting_state(problem, solver_settings)
 
-        noninteracting_energy_terms = ρ * mapreduce(i -> delta(i, i'), *, values(iorbs))
-        noninteracting_energy = sum(noninteracting_energy_terms)
+        H_tens = compute_hartree_tensor(problem, ρ)
+        F_tens = compute_fock_tensor(problem, ρ)
 
-        # TODO: finish
+        #
+        # The bare Hamiltonian is stored in the original momentum
+        # representation, so first convert it to the local folded-block
+        # representation.
+        #
+        folded_H0 = fold_full_tensor(
+            problem,
+            FullTensor{N}(problem.hamiltonian)
+        )
+
+        HF_hamiltonian = folded_H0 + H_tens - F_tens
+
+        #
+        # diagonalize_folded_hamiltonian additionally returns the local
+        # band Index for each block. Keep that internal so this method has
+        # the same two-return-value API as the UniformMomentum version.
+        #
+        energies, eigenwavefunctions, _ = diagonalize_folded_hamiltonian(
+            problem,
+            HF_hamiltonian
+        )
+
+        return energies, eigenwavefunctions
     end
+
+    return bands
 end
 
 function get_interacting_bands(

@@ -1,7 +1,110 @@
 using Parameters, LinearAlgebra, ITensors, Roots
 using ..BandHartreeFock
 import Base: +, -, *
-import LinearAlgebra: norm
+import LinearAlgebra: norm, tr
+import ITensors: dag
+
+
+# ============================================================
+# FullFoldedTensor Helpers
+# ============================================================
+
+"""
+Return the unprimed ("row") indices of an operator ITensor.
+
+Requires T to consist entirely of pairs
+
+    (i, i')
+
+with prime levels 0 and 1.
+"""
+function _operator_row_inds(T::ITensor)
+    T_inds = inds(T)
+
+    row_inds = Tuple(
+        i for i in T_inds
+        if plev(i) == 0 && prime(i) ∈ T_inds
+    )
+
+    # Every index must belong to exactly one (i, i') pair.
+    2 * length(row_inds) == length(T_inds) || throw(
+        ArgumentError(
+            "Expected operator ITensor indices to occur entirely in " *
+            "unprimed/primed pairs, but got $(T_inds)."
+        )
+    )
+
+    return row_inds
+end
+
+
+"""
+Matrix product of two operator ITensors whose matrix indices are encoded
+as unprimed/primed pairs.
+"""
+function _multiply_operator_blocks(A::ITensor, B::ITensor)
+    row_inds_A = _operator_row_inds(A)
+    row_inds_B = _operator_row_inds(B)
+
+    # Require the two operators to act on the same space.
+    (
+        length(row_inds_A) == length(row_inds_B) &&
+        all(i -> i ∈ row_inds_B, row_inds_A)
+    ) || throw(
+        DimensionMismatch(
+            "Cannot multiply operator blocks acting on different index spaces."
+        )
+    )
+
+    col_inds = map(prime, row_inds_A)
+    tmp_inds = map(i -> prime(i, 2), row_inds_A)
+
+    # A: (row, col) -> (row, tmp)
+    A_contract = replaceinds(
+        A,
+        col_inds,
+        tmp_inds
+    )
+
+    # B: (row, col) -> (tmp, col)
+    B_contract = replaceinds(
+        B,
+        row_inds_A,
+        tmp_inds
+    )
+
+    # Contracts tmp, leaving (row, col).
+    return A_contract * B_contract
+end
+
+
+"""
+Trace of an operator ITensor over all unprimed/primed index pairs.
+"""
+function _tr_operator_block(T::ITensor)
+    row_inds = _operator_row_inds(T)
+
+    traced = T
+    for i in row_inds
+        traced *= delta(i, prime(i))
+    end
+
+    return traced[]
+end
+
+
+"""
+Hermitian conjugate of an operator ITensor whose row/column indices are
+encoded as unprimed/primed pairs.
+"""
+function _dag_operator_block(T::ITensor)
+    row_inds = _operator_row_inds(T)
+    col_inds = map(prime, row_inds)
+
+    return conj(
+        swapinds(T, row_inds, col_inds)
+    )
+end
 
 # ============================================================
 # FullTensor
@@ -100,6 +203,24 @@ function *(A::FullFoldedTensor, a::Number)
     return a * A
 end
 
+
+function *(A::FullFoldedTensor, B::FullFoldedTensor)
+    length(A.tensors) == length(B.tensors) || throw(
+        DimensionMismatch(
+            "FullFoldedTensor block counts differ: " *
+            "$(length(A.tensors)) and $(length(B.tensors))."
+        )
+    )
+
+    return FullFoldedTensor(
+        tensors = map(
+            _multiply_operator_blocks,
+            A.tensors,
+            B.tensors
+        )
+    )
+end
+
 function norm(A::FullFoldedTensor)
     return sqrt(
         sum(
@@ -107,4 +228,15 @@ function norm(A::FullFoldedTensor)
             for T in A.tensors
         )
     )
+end
+
+function dag(T::FullFoldedTensor)
+    return FullFoldedTensor(
+        tensors = map(_dag_operator_block, T.tensors)
+    )
+end
+
+
+function tr(T::FullFoldedTensor)
+    return sum(_tr_operator_block, T.tensors)
 end

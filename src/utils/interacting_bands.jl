@@ -5,8 +5,9 @@ function diagonalize_folded_hamiltonian(
     problem::HFProblem{D, N, MG, P, HT, MS},
     tens::FullFoldedTensor
 ) where {
-    D, N, N_fold, MG, P, HT,
-    MS <: FoldedMomentum{N_fold, D}
+    D, N, N_fold,
+    MG <: MomentumGrid{D, N}, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}
 }
     @unpack iorbs = problem.settings
 

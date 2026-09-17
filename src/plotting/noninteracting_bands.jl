@@ -67,8 +67,28 @@ function plot_bands_along_slice_aligned(
     return bandplot
 end
 
-# Plot along a grid-basis aligned slice
 function plot_bands_along_grid_slice(
+    problem::HFProblem{D, N, MG, P, HT, MS}, grid_index::Int;
+    fixed_index_vals::Union{NTuple{N, Int}, Nothing} = nothing,
+    band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    band_color_operator::Union{ITensor, Nothing} = nothing,
+    plot_kwargs::NamedTuple=NamedTuple()
+) where {
+    D, N,
+    MG <: ParallelogramGrid, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: UniformMomentum
+}
+    return plot_bands_along_grid_slice_unfolded(
+        problem, grid_index;
+        fixed_index_vals = fixed_index_vals,
+        band_nums = band_nums,
+        band_color_operator = band_color_operator,
+        plot_kwargs = plot_kwargs
+    )
+end
+
+# Plot along a grid-basis aligned slice
+function plot_bands_along_grid_slice_unfolded(
     problem::HFProblem{D, N, MG}, grid_index::Int;
     fixed_index_vals::Union{NTuple{N, Int}, Nothing} = nothing,
     band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
@@ -174,33 +194,258 @@ function plot_bands_along_grid_slice(
     return plot_result
 end
 
-# TODO: fix
-function plot_bands_along_kaxis(
-    problem::HFProblem{D, N}, k_dir::Base.AbstractVecOrTuple;
-    plot_kwargs::NamedTuple=NamedTuple(),
-    band_nums::Union{AbstractVector{Int}, Nothing} = nothing
-) where {D, N}
-    @unpack momentum_grid, = problem.settings
+function plot_bands_along_direction(
+    problem::HFProblem{D, N, MG, P, HT, MS}, direction;
+    offset::Real = 0.0,
+    band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    interpolation_resolution::Int = 200,
+    plot_kwargs::NamedTuple = NamedTuple()
+) where {
+    D, N,
+    MG <: MomentumGrid, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: UniformMomentum
+}
+    return plot_bands_along_direction_unfolded(
+        problem, direction;
+        offset = offset,
+        band_nums = band_nums,
+        interpolation_resolution = interpolation_resolution,
+        plot_kwargs = plot_kwargs
+    )
+end
 
-    if length(k_dir) !== D
-        throw(ErrorException("k_dir dimension does not match dimension of problem"))
+# Plot UniformMomentum bands along an arbitrary straight line in 2D k-space.
+# `direction` specifies the positive direction along the plotted slice and may
+# be any iterable object convertible to a 2D vector, such as a tuple, Vector,
+# or SVector.
+# The slice is
+#     k(s) = offset * n̂ + s * d̂
+# where d̂ is the normalized `direction` and n̂ is chosen so that d̂ is
+# 90 degrees counterclockwise from n̂. Thus, for
+#     d̂ = (dx, dy),
+# the positive offset direction is
+#     n̂ = (dy, -dx).
+# `offset = 0` therefore gives a slice through Γ
+function plot_bands_along_direction_unfolded(
+    problem::HFProblem{D, N, MG},
+    direction;
+    offset::Real = 0.0,
+    band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    interpolation_resolution::Int = 200,
+    plot_kwargs::NamedTuple = NamedTuple()
+) where {
+    D, N, MG <: MomentumGrid
+}
+    if D != 2
+        throw(ErrorException(
+            "`plot_bands_along_direction` is currently implemented only " *
+            "for 2D systems."
+        ))
     end
 
-    parallel_basis_index = findfirst(
-        grid_basis_vec -> abs(dot(grid_basis_vec, k_dir)/(norm(grid_basis_vec) * norm(k_dir))) < 1e-2,
-        get_grid_basis(momentum_grid)
+    #
+    # Accept tuples, Vectors, SVectors, etc.
+    #
+    direction_vals = try
+        collect(direction)
+    catch
+        throw(ArgumentError(
+            "`direction` must be convertible to a two-component vector."
+        ))
+    end
+
+    if length(direction_vals) != 2
+        throw(ArgumentError(
+            "`direction` must have exactly two components."
+        ))
+    end
+
+    direction_vec = SVector{2, Float64}(
+        direction_vals[1],
+        direction_vals[2]
     )
 
-    if parallel_basis_index !== nothing
-        plot_result = plot_bands_along_grid_slice(
-            problem, parallel_basis_index;
-            band_nums = band_nums,
-            plot_kwargs = plot_kwargs
-        )
-        return plot_result
+    direction_norm = norm(direction_vec)
+
+    if iszero(direction_norm)
+        throw(ArgumentError(
+            "`direction` must be nonzero."
+        ))
     end
 
-    
+    direction_hat = direction_vec / direction_norm
+
+    #
+    # Positive offset direction.
+    #
+    # If d̂ = (dx, dy), then
+    #
+    #     n̂ = (dy, -dx),
+    #
+    # so rotating n̂ 90 degrees counterclockwise gives d̂.
+    #
+    offset_hat = SVector(
+        direction_hat[2],
+        -direction_hat[1]
+    )
+
+    k_offset = Float64(offset) * offset_hat
+
+    @unpack momentum_grid = problem.settings
+
+    momentum_indices = get_momentum_indices(momentum_grid)
+
+    energies, _ = get_noninteracting_bands(problem)
+    iband = uniqueind(energies, momentum_indices)
+
+    if band_nums === nothing
+        band_nums = collect(eachval(iband))
+    elseif any(b -> !(1 <= b <= dim(iband)), band_nums)
+        throw(ArgumentError(
+            "Requested bands must lie between 1 and $(dim(iband))."
+        ))
+    end
+
+    #
+    # Actual physical momentum points.
+    #
+    momentum_gridpoints = get_momentum_gridpoints(momentum_grid)
+    k_points = [k for (_, k) in momentum_gridpoints]
+
+    kxs = [k[1] for k in k_points]
+    kys = [k[2] for k in k_points]
+
+    #
+    # Restrict interpolation to the convex hull of the momentum grid.
+    #
+    hull_vertices = convex_hull(k_points)
+    hull_polygon = VPolygon(hull_vertices)
+
+    #
+    # Parameterize the line as
+    #
+    #     k(s) = k_offset + s * direction_hat.
+    #
+    # Project the hull onto the line direction to get a range guaranteed
+    # to contain the entire possible intersection with the hull.
+    #
+    hull_s_vals = [
+        dot(k - k_offset, direction_hat)
+        for k in hull_vertices
+    ]
+
+    s_grid = LinRange(
+        minimum(hull_s_vals),
+        maximum(hull_s_vals),
+        interpolation_resolution
+    )
+
+    slice_k_points = [
+        k_offset + s * direction_hat
+        for s in s_grid
+    ]
+
+    plt = plot()
+
+    for band_num in band_nums
+        E_vals = Float64[]
+
+        for (ik_vals, _) in momentum_gridpoints
+            momentum_pairs = ntuple(
+                μ -> momentum_indices[μ] => ik_vals[μ],
+                N
+            )
+
+            push!(
+                E_vals,
+                real(energies[
+                    momentum_pairs...,
+                    iband => band_num
+                ])
+            )
+        end
+
+        #
+        # Natural-neighbor interpolation from the actual 2D momentum grid.
+        #
+        itp = NaturalNeighbours.interpolate(
+            kxs,
+            kys,
+            E_vals
+        )
+
+        #
+        # Outside the actual momentum-grid hull, leave the line undefined.
+        #
+        E_slice = [
+            k ∈ hull_polygon ?
+                itp(k[1], k[2]) :
+                NaN
+            for k in slice_k_points
+        ]
+
+        plot!(
+            plt,
+            s_grid,
+            E_slice;
+            label = "Band $band_num",
+            plot_kwargs...
+        )
+    end
+
+    if !haskey(plot_kwargs, :xlabel)
+        xlabel!(plt, "k∥")
+    end
+
+    if !haskey(plot_kwargs, :ylabel)
+        ylabel!(plt, "Energy")
+    end
+
+    if !haskey(plot_kwargs, :title)
+        direction_string = @sprintf(
+            "(%.3G, %.3G)",
+            direction_hat[1],
+            direction_hat[2]
+        )
+
+        title!(
+            plt,
+            "Bands along direction $direction_string, offset = " *
+            @sprintf("%.3G", offset)
+        )
+    end
+
+    return plt
+end
+
+
+function plot_bands_along_kaxis(
+    problem::HFProblem{D, N, MG, P, HT, MS}, kaxis::Int;
+    band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    interpolation_resolution::Int = 200,
+    plot_kwargs::NamedTuple = NamedTuple()
+)  where {
+    D, N,
+    MG <: MomentumGrid, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: UniformMomentum
+}
+    if !(1 <= kaxis <= D)
+        throw(ArgumentError(
+            "kaxis = $kaxis must lie between 1 and $D."
+        ))
+    end
+
+    direction = SVector{D, Float64}(
+        ntuple(i -> i == kaxis ? 1.0 : 0.0, D)
+    )
+
+    return plot_bands_along_direction_unfolded(
+        problem, direction;
+        offset = offset,
+        band_nums = band_nums,
+        interpolation_resolution = interpolation_resolution,
+        plot_kwargs = plot_kwargs
+    )
 end
 
 function plot_3d_band_structure(

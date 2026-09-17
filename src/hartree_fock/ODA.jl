@@ -1,4 +1,4 @@
-using ITensors, Parameters, Distances
+using ITensors, Parameters, Distances, LinearAlgebra
 using ..BandHartreeFock
 using ..BandHartreeFock: AbstractInteraction, HartreeTreatment, UniformMomentum, FoldedMomentum, MomentumGrid, OrderParameter
 using .Utils
@@ -179,24 +179,10 @@ function mix_ρ_oda(
     ΔHF_interacting = Δρ_H_tens - Δρ_F_tens
 
     # First derivative of the HF energy at ρ_old along Δρ.
-    linear_term = trace_full_folded_tensor(
-        problem,
-        multiply_full_folded_tensors(
-            problem,
-            Δρ,
-            HF_hamiltonian
-        )
-    )
+    linear_term = tr(Δρ * HF_hamiltonian)
 
     # Second derivative along Δρ.
-    quadratic_term = trace_full_folded_tensor(
-        problem,
-        multiply_full_folded_tensors(
-            problem,
-            Δρ,
-            ΔHF_interacting
-        )
-    )
+    quadratic_term = tr(Δρ * ΔHF_interacting)
 
     a = real(linear_term)
     b = real(quadratic_term)

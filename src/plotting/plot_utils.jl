@@ -1,4 +1,4 @@
-using ITensors, Parameters
+using ITensors, Parameters, StaticArrays, NaturalNeighbours
 
 struct ContourSegment
     p1::Tuple{Float64, Float64}
@@ -123,4 +123,71 @@ function connect_contour_segments(
     end
 
     return contours
+end
+
+function _direction_slice_geometry(
+    k_points,
+    direction,
+    offset::Real,
+    interpolation_resolution::Int
+)
+    direction_vals = try
+        collect(direction)
+    catch
+        throw(ArgumentError(
+            "`direction` must be convertible to a two-component vector."
+        ))
+    end
+
+    if length(direction_vals) != 2
+        throw(ArgumentError(
+            "`direction` must have exactly two components."
+        ))
+    end
+
+    direction_vec = SVector{2, Float64}(
+        direction_vals[1],
+        direction_vals[2]
+    )
+
+    direction_norm = norm(direction_vec)
+    if iszero(direction_norm)
+        throw(ArgumentError("`direction` must be nonzero."))
+    end
+
+    direction_hat = direction_vec / direction_norm
+
+    # direction_hat is 90° counterclockwise from offset_hat
+    offset_hat = SVector(
+        direction_hat[2],
+        -direction_hat[1]
+    )
+
+    k_offset = Float64(offset) * offset_hat
+
+    hull_vertices = convex_hull(k_points)
+    hull_polygon = VPolygon(hull_vertices)
+
+    hull_s_vals = [
+        dot(k - k_offset, direction_hat)
+        for k in hull_vertices
+    ]
+
+    s_grid = LinRange(
+        minimum(hull_s_vals),
+        maximum(hull_s_vals),
+        interpolation_resolution
+    )
+
+    slice_k_points = [
+        k_offset + s * direction_hat
+        for s in s_grid
+    ]
+
+    return (
+        direction_hat,
+        hull_polygon,
+        s_grid,
+        slice_k_points
+    )
 end

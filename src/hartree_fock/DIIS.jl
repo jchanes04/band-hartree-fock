@@ -1,4 +1,4 @@
-using ITensors, Parameters, Distances
+using ITensors, Parameters, Distances, LinearAlgebra
 using ..BandHartreeFock
 using ..BandHartreeFock: AbstractInteraction, HartreeTreatment, UniformMomentum, FoldedMomentum, MomentumGrid, OrderParameter
 using .Utils
@@ -38,16 +38,12 @@ function iterate_ρ_tens_diis(
     pulay_rhs = zeros(ComplexF64, history_length + 1)
 
     for i in 1:history_length
-        resid_i_dag = dag_full_folded_tensor(problem, resid_history[i])
+        resid_i_dag = dag(resid_history[i])
 
         for j in i:history_length
-            prod_tens = multiply_full_folded_tensors(
-                problem,
-                resid_i_dag,
-                resid_history[j]
-            )
+            prod_tens = resid_i_dag * resid_history[j]
 
-            overlap = trace_full_folded_tensor(problem, prod_tens)
+            overlap = tr(prod_tens)
 
             pulay_system_mat[i, j] = overlap
             pulay_system_mat[j, i] = conj(overlap)
@@ -585,17 +581,8 @@ function run_DIIS(
 
         HF_hamiltonian = folded_H0 + H_tens - F_tens
 
-        Hρ = multiply_full_folded_tensors(
-            problem,
-            HF_hamiltonian,
-            ρ
-        )
-
-        ρH = multiply_full_folded_tensors(
-            problem,
-            ρ,
-            HF_hamiltonian
-        )
+        Hρ = HF_hamiltonian * ρ
+        ρH = ρ * HF_hamiltonian
 
         residual = Hρ - ρH
 

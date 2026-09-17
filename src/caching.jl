@@ -19,5 +19,4 @@ end
 function remove_interacting_cache_entry!(problem::HFProblem, solver_key::Symbol)
     delete!(problem.cache.interacting_result, solver_key)
     delete!(problem.cache.interacting_bands, solver_key)
-    delete!(problem.cache.interacting_spectrum_at_k, solver_key)
 end

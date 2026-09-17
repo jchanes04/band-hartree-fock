@@ -201,6 +201,127 @@ function plot_bands_along_grid_slice(
     return plot_result
 end
 
+function plot_bands_along_direction(
+    problem::HFProblem{D, N, MG, P, HT, MS}, solver_settings::SolverSettings, direction;
+    offset::Real = 0.0,
+    band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    interpolation_resolution::Int = 200,
+    plot_kwargs::NamedTuple = NamedTuple()
+) where {
+    D, N,
+    MG <: MomentumGrid, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: UniformMomentum
+}
+    if D != 2
+        throw(ErrorException(
+            "`plot_bands_along_direction` is only implemented for 2D systems."
+        ))
+    end
+
+    @unpack momentum_grid = problem.settings
+
+    momentum_indices = get_momentum_indices(momentum_grid)
+    momentum_gridpoints = get_momentum_gridpoints(momentum_grid)
+
+    k_points = [k for (_, k) in momentum_gridpoints]
+
+    (
+        direction_hat,
+        hull_polygon,
+        s_grid,
+        slice_k_points
+    ) = _direction_slice_geometry(
+        k_points,
+        direction,
+        offset,
+        interpolation_resolution
+    )
+
+    energies, _ = get_interacting_bands(problem, solver_settings)
+
+    iband = uniqueind(energies, momentum_indices)
+
+    if band_nums === nothing
+        band_nums = collect(eachval(iband))
+    elseif any(b -> !(1 <= b <= dim(iband)), band_nums)
+        throw(ArgumentError(
+            "Requested bands must lie between 1 and $(dim(iband))."
+        ))
+    end
+
+    kxs = [k[1] for k in k_points]
+    kys = [k[2] for k in k_points]
+
+    plt = plot()
+
+    for band_num in band_nums
+        E_vals = Float64[]
+
+        for (ik_vals, _) in momentum_gridpoints
+            momentum_pairs = ntuple(
+                μ -> momentum_indices[μ] => ik_vals[μ],
+                N
+            )
+
+            push!(
+                E_vals,
+                real(energies[
+                    momentum_pairs...,
+                    iband => band_num
+                ])
+            )
+        end
+
+        itp = NaturalNeighbours.interpolate(
+            kxs,
+            kys,
+            E_vals
+        )
+
+        E_slice = [
+            k ∈ hull_polygon ?
+                itp(k[1], k[2]) :
+                NaN
+            for k in slice_k_points
+        ]
+
+        series_kwargs = merge(
+            (label = "Band $band_num",),
+            plot_kwargs
+        )
+
+        plot!(
+            plt,
+            s_grid,
+            E_slice;
+            series_kwargs...
+        )
+    end
+
+    if !haskey(plot_kwargs, :xlabel)
+        xlabel!(plt, "k∥")
+    end
+
+    if !haskey(plot_kwargs, :ylabel)
+        ylabel!(plt, "Energy")
+    end
+
+    if !haskey(plot_kwargs, :title)
+        title!(
+            plt,
+            "Bands along direction " *
+            @sprintf(
+                "(%.3G, %.3G), offset = %.3G",
+                direction_hat[1],
+                direction_hat[2],
+                offset
+            )
+        )
+    end
+
+    return plt
+end
+
 function plot_bands_along_kaxis(
     problem::HFProblem, solver_settings::SolverSettings, iaxis::Index{Int64}, fixed_indices::Dict{Index{Int64}, Int64};
     bands_plot_kwargs::NamedTuple=NamedTuple()
