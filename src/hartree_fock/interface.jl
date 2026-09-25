@@ -40,12 +40,9 @@ function run_DIIS end
 Get the state (density matrix) after solving the interacting Hartree-Fock problem
 using the specified `solver_settings`.
 
-The solver settings passed in should include a unique key which is used to associate the result to a
-cache entry. If the key already exists in the cache, then cached results may be reused instead
-of recomputing.
+The solver settings passed in should include a unique key which is used to associate the result to a cache entry. If the key already exists in the cache, then cached results may be reused instead of recomputing.
 
-# `ρ` Indices
-`ρ` has full/full-folded indices.
+The returned state is either a `FullTensor` or a `FullFoldedTensor`, depending on the momentum structure of the problem.
 """
 function get_interacting_state end
 
@@ -55,16 +52,10 @@ function get_interacting_state end
 Get the bands (energies, eigenstates) after solving the interacting Hartree-Fock problem
 using the specified `solver_settings`.
 
-The solver settings passed in should include a unique key which is used to associate the result to a
-cache entry. If the key already exists in the cache, then cached results may be reused instead
-of recomputing.
+The solver settings passed in should include a unique key which is used to associate the result to a cache entry. If the key already exists in the cache, then cached results may be reused instead of recomputing.
 
-Returns a tuple with first entry `energies::ITensor` containing the energy spectrum and second entry `eigenstates::ITensor` containing the eigenstates of the tensors. Both tensors share a common index `iband` which is ordered in increasing energy, but cases with degenerate energies may have unstable ordering between degenerate states.
+Returns a tuple with first entry `energies::Vector{Vector{Float64}}` containing the energy spectrum and second entry `eigenstates::Vector{ITensor}` containing the eigenstates of the tensors. The energy values are accessed by `energies[k_idx][band]`. The eigenstates are indexed by `(iorbs..., iband)` where `iband` values are ordered by increasing energy.
 
-# `energies` Indices
-The `energies` tensor has an `iband` index and all momentum indices.
-
-# `eigenstates` Indices
-The `eigenstates` tensor has an `iband` index, all momentum indices, and all orbital indices.
+For folded problems, the momentum indices are in the reduced BZ, and the eigenstates have an extra index `ifold` which encodes the folding sector (note that mappings from `ifold_val`` => folding sector depend on the `kr_idx` value).
 """
 function get_interacting_bands end

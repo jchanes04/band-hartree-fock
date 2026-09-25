@@ -80,16 +80,16 @@ function wrap_index(idx::Index, val::Int64)
     return mod1(val, dim(idx))
 end
 
-function get_momentum_indices(grid::ParallelogramGrid)
-    return grid.indices
+function get_num_gridpoints(grid::ParallelogramGrid)
+    return length(grid.grid_k_points)
 end
 
-function get_momentum_indices(grid::TriangularGrid)
-    return (grid.index,)
+function get_num_gridpoints(grid::TriangularGrid)
+   return length(grid.grid_k_points) 
 end
 
-function get_momentum_indices(grid::CutoffGrid)
-    return (grid.index,)
+function get_num_gridpoints(grid::CutoffGrid)
+    return length(grid.grid_k_points)
 end
 
 function get_momentum_gridpoints(grid::ParallelogramGrid)
@@ -117,45 +117,65 @@ function permutation_tensor(iperm::Index, inew::Index, perm::Vector{Int})
     return result
 end
 
-function multiply_full_tensors(settings::ProblemSettings, T1::ITensor, T2::ITensor)
-    @unpack momentum_grid, iorbs = settings
+function multiply_full_tensors(
+    settings::ProblemSettings,
+    T1::FullTensor{N},
+    T2::FullTensor{N}
+) where {N}
+    @unpack iorbs = settings
 
-    momentum_indices = get_momentum_indices(momentum_grid)
-    iorbs_p = map(prime, iorbs)
-    iorbs_pp = map(prime, iorbs_p)
+    length(T1.tensors) == length(T2.tensors) ||
+        throw(DimensionMismatch("FullTensors must have the same number of momentum blocks"))
 
-    result = ITensor(ComplexF64, momentum_indices..., iorbs..., iorbs_p...)
-    for ik_vals in Iterators.product(map(eachval, momentum_indices)...)
-        T1_k = T1 * onehots(momentum_indices, ik_vals)
-        T2_k = T2 * onehots(momentum_indices, ik_vals)
-        
-        T1_swapped = swapinds(T1_k, (iorbs_p...,), (iorbs_pp...,))
-        T2_swapped = swapinds(T2_k, (iorbs...,), (iorbs_pp...,))
-        
-        product_k = T1_swapped * T2_swapped
+    orb_inds = Tuple(values(iorbs))
+    orb_inds_p = map(prime, orb_inds)
+    orb_inds_pp = map(prime, orb_inds_p)
 
-        result += product_k * onehots(momentum_indices, ik_vals)
+    result_tensors = map(T1.tensors, T2.tensors) do T1_k, T2_k
+        T1_swapped = swapinds(T1_k, orb_inds_p, orb_inds_pp)
+        T2_swapped = swapinds(T2_k, orb_inds, orb_inds_pp)
+
+        T1_swapped * T2_swapped
     end
 
-    return result
+    return FullTensor{N}(
+        tensors = result_tensors
+    )
 end
 
-function trace_full_tensor(settings::ProblemSettings, T::ITensor)
-    @unpack momentum_grid, iorbs = settings
+function trace_full_tensor(
+    settings::ProblemSettings,
+    T::FullTensor
+)
+    @unpack iorbs = settings
 
-    orb_traced = T
-    for iorb in iorbs
-        orb_traced = orb_traced * delta(iorb, iorb')
+    orb_inds = Tuple(values(iorbs))
+
+    return sum(T.tensors) do T_k
+        orb_traced = T_k
+        for iorb in orb_inds
+            orb_traced *= delta(iorb, prime(iorb))
+        end
+
+        scalar(orb_traced)
+    end
+end
+
+function dag_full_tensor(
+    settings::ProblemSettings,
+    T::FullTensor{N}
+) where {N}
+    @unpack iorbs = settings
+
+    orb_inds = Tuple(values(iorbs))
+    orb_inds_p = map(prime, orb_inds)
+
+    result_tensors = map(T.tensors) do T_k
+        swapped = swapinds(T_k, orb_inds, orb_inds_p)
+        conj(swapped)
     end
 
-    return sum(orb_traced)
-end
-
-function dag_full_tensor(settings::ProblemSettings, T::ITensor)
-    @unpack iorbs, = settings
-
-    iorbs_p = map(prime, iorbs)
-
-    swapped = swapinds(T, (iorbs...,), (iorbs_p...,))
-    return conj(swapped)
+    return FullTensor{N}(
+        tensors = result_tensors
+    )
 end

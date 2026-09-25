@@ -111,26 +111,32 @@ end
 # ============================================================
 
 function +(A::FullTensor{N}, B::FullTensor{N}) where {N}
+    length(A.tensors) == length(B.tensors) ||
+        throw(DimensionMismatch("FullTensors must have the same number of blocks"))
+
     return FullTensor{N}(
-        tensor = A.tensor + B.tensor
+        tensors = map(+, A.tensors, B.tensors)
     )
 end
 
 function -(A::FullTensor{N}, B::FullTensor{N}) where {N}
+    length(A.tensors) == length(B.tensors) ||
+        throw(DimensionMismatch("FullTensors must have the same number of blocks"))
+
     return FullTensor{N}(
-        tensor = A.tensor - B.tensor
+        tensors = map(-, A.tensors, B.tensors)
     )
 end
 
 function -(A::FullTensor{N}) where {N}
     return FullTensor{N}(
-        tensor = -A.tensor
+        tensors = map(-, A.tensors)
     )
 end
 
 function *(a::Number, A::FullTensor{N}) where {N}
     return FullTensor{N}(
-        tensor = a * A.tensor
+        tensors = map(T -> a * T, A.tensors)
     )
 end
 
@@ -139,7 +145,7 @@ function *(A::FullTensor{N}, a::Number) where {N}
 end
 
 function norm(A::FullTensor)
-    return norm(A.tensor)
+    return sqrt(sum(abs2(norm(T)) for T in A.tensors))
 end
 
 
@@ -239,4 +245,25 @@ end
 
 function tr(T::FullFoldedTensor)
     return sum(_tr_operator_block, T.tensors)
+end
+
+function real_inner(
+    A::FullFoldedTensor,
+    B::FullFoldedTensor
+)
+    _check_compatible(A, B)
+
+    result = 0.0
+
+    for (A_block, B_block) in zip(A.tensors, B.tensors)
+        # For Hermitian A and B:
+        #
+        #   real(tr(A * B)) == real(<A, B>)
+        #
+        # This contracts corresponding entries directly instead of
+        # carrying out matrix multiplication.
+        result += real(inner(A_block, B_block))
+    end
+
+    return result
 end

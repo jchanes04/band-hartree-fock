@@ -1,6 +1,5 @@
 using Parameters, Statistics, StaticArrays
 using ..BandHartreeFock
-using ..BandHartreeFock: AbstractInteraction, MomentumGrid, LatticeBZ, MomentumDomain
 
 function wrap_to_BZ(k::SVector{D, Float64}, momentum_domain::LatticeBZ{D}) where D
     reciprocal_basis = momentum_domain.reciprocal_basis
@@ -12,45 +11,69 @@ function wrap_to_BZ(k::SVector{D, Float64}, momentum_domain::LatticeBZ{D}) where
     return SVector((G_mat * coeffs_wrapped)...)
 end
 
-function compute_RBZ_unfolding(problem::HFProblem{D, N, MG, P, HT, MS}) where
-    {D, N, MG <: MomentumGrid{D, N}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
-    @unpack momentum_grid, = problem.settings
+function wrap_to_BZ(k::SVector{D, Float64}, momentum_domain::ContinuumDomain{D}) where D
+    return k
+end
 
-    momentum_indices = get_momentum_indices(momentum_grid)
-    index_points, k_points = zip(get_momentum_gridpoints(momentum_grid)...)
+function compute_RBZ_unfolding(
+    problem::HFProblem{D, N, MG, P, HT, MS}
+) where {
+    D, N,
+    MG <: MomentumGrid{D, N}, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: UniformMomentum
+}
+    @unpack momentum_grid = problem.settings
 
-    folding_map = Dict([
-        p => (i, 1)
-        for (i, p) in enumerate(index_points)
-    ]...)
-    unfolding_map = Dict([
-        v => k
-        for (k, v) in folding_map
-    ]...)
+    gridpoints = get_momentum_gridpoints(momentum_grid)
 
-    folding_index = Index(1, "pseudoband")
-    k_index = Index(length(k_points), "k_reduced")
-
-    combiner_tens = sum(
-        onehots((momentum_indices..., k_index, folding_index), (p..., ikr_val, ipb_val))
-        for (p, (ikr_val, ipb_val)) in folding_map
+    # In the uniform case every FBZ point is its own RBZ point,
+    # with a single local fold value.
+    folding_map = Dict(
+        ik_vals => (ikr, 1)
+        for (ikr, (ik_vals, _)) in enumerate(gridpoints)
     )
 
-    # Only folding index corresponds to {m_i} = {0}, so trivially always satisfies
-    # momentum conservation necessary condition alpha_1 + alpha_2 = alpha_3 + alpha_4
-    momentum_conservation_tens = onehots(
-        (folding_index, folding_index', folding_index'', folding_index'''),
-        (1, 1, 1, 1)
+    unfolding_map = Dict(
+        (ikr, 1) => ik_vals
+        for (ikr, (ik_vals, _)) in enumerate(gridpoints)
+    )
+
+    RBZ_points = [
+        k
+        for (_, k) in gridpoints
+    ]
+
+    # There are no Q vectors in the uniform case, so the unique
+    # Q-lattice offset is the empty tuple ().
+    RBZ_fold_to_m = [
+        [()]
+        for _ in eachindex(RBZ_points)
+    ]
+
+    RBZ_m_to_fold = [
+        Dict(() => 1)
+        for _ in eachindex(RBZ_points)
+    ]
+
+    # Folding indices are local to each RBZ point, exactly as in
+    # the FoldedMomentum representation.
+    folding_indices = [
+        Index(1, "fold,kr=$ikr")
+        for ikr in eachindex(RBZ_points)
+    ]
+
+    canonical_mappings = Dict(
+        () => ()
     )
 
     return MomentumFolding(
-        folding_map=folding_map,
-        unfolding_map=unfolding_map,
-        RBZ_folds=Dict{Int, Vector{Int}}([kr_idx => [1]]),
-        RBZ_points=collect(k_points),
-        folding_index=folding_index,
-        combiner_tens=combiner_tens,
-        momentum_conservation_tens=momentum_conservation_tens
+        folding_map = folding_map,
+        unfolding_map = unfolding_map,
+        RBZ_points = RBZ_points,
+        RBZ_fold_to_m = RBZ_fold_to_m,
+        RBZ_m_to_fold = RBZ_m_to_fold,
+        folding_indices = folding_indices,
+        canonical_mappings = canonical_mappings
     )
 end
 
@@ -58,18 +81,15 @@ function compute_RBZ_unfolding(
     problem::HFProblem{D, N, MG, P, HT, MS}
 ) where {
     D, N, N_fold,
-    MG <: MomentumGrid{D, N},
-    P <: AbstractInteraction,
-    HT <: HartreeTreatment,
-    MS <: FoldedMomentum{N_fold, D}
+    MG <: MomentumGrid{D, N}, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}
 }
     @unpack momentum_structure = problem
     @unpack momentum_grid = problem.settings
 
-    momentum_indices = get_momentum_indices(momentum_grid)
-
     Q_vectors = momentum_structure.Qs
     truncation_limit = momentum_structure.truncation_limit
+    k_tol = momentum_structure.k_tol
 
     # Type of a Q-lattice offset vector.
     MType = NTuple{N_fold, Int}
@@ -80,6 +100,7 @@ function compute_RBZ_unfolding(
     # During the first pass, do not assign local folding indices yet.
     #
     # Store
+    #
     #     ik_vals -> (ikr, m)
     #
     # where m satisfies
@@ -108,7 +129,6 @@ function compute_RBZ_unfolding(
     # ------------------------------------------------------------------
 
     for (ik_vals, k) in get_momentum_gridpoints(momentum_grid)
-
         orbit = Vector{SVector{D, Float64}}(undef, length(m_combs))
 
         for (i, m_vals) in enumerate(m_combs)
@@ -123,7 +143,7 @@ function compute_RBZ_unfolding(
         # Determine whether this orbit already has an RBZ representative.
         matching_RBZ_idx = findfirst(
             rk -> any(
-                ok -> all(isapprox.(rk, ok)),
+                ok -> norm(rk - ok) <= k_tol,
                 orbit
             ),
             RBZ_points
@@ -145,17 +165,13 @@ function compute_RBZ_unfolding(
             push!(RBZ_m_sets, Set{MType}())
 
             matching_RBZ_idx = length(RBZ_points)
-
         else
             # Find the Q-lattice shift taking this FBZ point to the
             # already-selected RBZ representative.
             m_comb_idx = findfirst(
-                ok -> all(
-                    isapprox.(
-                        RBZ_points[matching_RBZ_idx],
-                        ok
-                    )
-                ),
+                ok -> norm(
+                    RBZ_points[matching_RBZ_idx] - ok
+                ) <= k_tol,
                 orbit
             )
 
@@ -264,38 +280,6 @@ function compute_RBZ_unfolding(
     ]
 
     # ------------------------------------------------------------------
-    # Local combiners.
-    #
-    # combiner_tens[ikr] maps the original momentum indices to the
-    # local folding index at RBZ point ikr.
-    #
-    # There is no reduced-k Index here: the vector index `ikr` plays
-    # that role.
-    # ------------------------------------------------------------------
-
-    combiner_tens = Vector{ITensor}(
-        undef,
-        length(RBZ_points)
-    )
-
-    for ikr in eachindex(RBZ_points)
-        ifold = folding_indices[ikr]
-
-        C = ITensor(momentum_indices..., ifold)
-
-        for fold_val in 1:dim(ifold)
-            ik_vals = unfolding_map[(ikr, fold_val)]
-
-            C += onehots(
-                (momentum_indices..., ifold),
-                (ik_vals..., fold_val)
-            )
-        end
-
-        combiner_tens[ikr] = C
-    end
-
-    # ------------------------------------------------------------------
     # Diagnostics
     # ------------------------------------------------------------------
 
@@ -332,13 +316,9 @@ function compute_RBZ_unfolding(
         folding_map = folding_map,
         unfolding_map = unfolding_map,
         RBZ_points = RBZ_points,
-
         RBZ_fold_to_m = RBZ_fold_to_m,
         RBZ_m_to_fold = RBZ_m_to_fold,
-
         folding_indices = folding_indices,
-        combiner_tens = combiner_tens,
-
         canonical_mappings = canonical_mappings
     )
 end
@@ -433,14 +413,6 @@ function get_RBZ_points(problem::HFProblem)
     return momentum_folding.RBZ_points
 end
 
-function get_folding_tensor(problem::HFProblem)
-    momentum_folding = memoize_field!(problem.cache, :momentum_folding) do 
-        momentum_folding = compute_RBZ_unfolding(problem)
-        return momentum_folding
-    end
-    return momentum_folding.combiner_tens
-end
-
 function get_folding_maps(problem::HFProblem)
     momentum_folding = memoize_field!(problem.cache, :momentum_folding) do 
         momentum_folding = compute_RBZ_unfolding(problem)
@@ -477,59 +449,44 @@ function fold_full_tensor(
     problem::HFProblem{D, N, MG, P, HT, MS},
     tens::FullTensor{N}
 ) where {
-    D,
-    N,
-    N_fold,
-    MG <: MomentumGrid{D, N},
-    P <: AbstractInteraction,
-    HT <: HartreeTreatment,
-    MS <: FoldedMomentum{N_fold, D}
+    D, N, N_fold,
+    MG <: MomentumGrid{D, N}, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}
 }
     @unpack momentum_grid, iorbs = problem.settings
 
     folding_indices = get_folding_indices(problem)
     folding_map, _ = get_folding_maps(problem)
 
-    momentum_indices = get_momentum_indices(momentum_grid)
-
     orb_inds = Tuple(values(iorbs))
     orb_inds_p = map(prime, orb_inds)
 
-    nkr = length(folding_indices)
-
-    # Create one appropriately-sized tensor for each RBZ point.
-    result_tensors = Vector{ITensor}(undef, nkr)
-
-    for ikr in 1:nkr
-        ifold = folding_indices[ikr]
-
-        result_tensors[ikr] = ITensor(
+    # One folded tensor block per RBZ point.
+    result_tensors = [
+        ITensor(
             ComplexF64,
             ifold,
-            prime(ifold),
+            ifold',
             orb_inds...,
             orb_inds_p...
         )
-    end
+        for ifold in folding_indices
+    ]
 
-    # Each original FBZ momentum belongs to exactly one
-    # (RBZ point, local fold) pair.
-    for (ik_vals, _) in get_momentum_gridpoints(momentum_grid)
-        ikr, α = folding_map[ik_vals]
+    # FullTensor blocks are stored in the same order as
+    # get_momentum_gridpoints(momentum_grid).
+    for (iblock, (ik_vals, _)) in
+        enumerate(get_momentum_gridpoints(momentum_grid))
+
+        ikr, fold_val = folding_map[ik_vals]
 
         ifold = folding_indices[ikr]
 
-        # Extract the orbital-space block at this FBZ momentum.
-        tens_block = tens.tensor * onehots(
-            momentum_indices,
-            ik_vals
-        )
+        tens_block = tens.tensors[iblock]
 
-        # Place it on the corresponding diagonal local folding sector.
-        result_tensors[ikr] +=
-            tens_block *
-            onehot(ifold => α) *
-            onehot(prime(ifold) => α)
+        # The original FullTensor is momentum-diagonal, so after
+        # folding it occupies only diagonal folding sectors.
+        result_tensors[ikr] += tens_block * onehots((ifold, ifold'), (fold_val, fold_val))
     end
 
     return FullFoldedTensor(

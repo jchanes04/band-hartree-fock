@@ -146,3 +146,121 @@ function construct_folded_ρ0(
 
     return FullFoldedTensor(tensors = blocks)
 end
+
+using LinearAlgebra
+
+function add_fold_coherence(
+    problem::HFProblem,
+    ρ::FullFoldedTensor,
+    ϵ::Real
+)
+    folding_indices = get_folding_indices(problem)
+
+    result_tensors = Vector{ITensor}(undef, length(ρ.tensors))
+
+    for ikr in eachindex(ρ.tensors)
+        ρ_k = ρ.tensors[ikr]
+
+        ifold = folding_indices[ikr]
+        ifold_p = prime(ifold)
+        nfold = dim(ifold)
+
+        # Nothing can be mixed if there is only one folding sector.
+        if nfold <= 1
+            result_tensors[ikr] = copy(ρ_k)
+            continue
+        end
+
+        # --------------------------------------------------------------
+        # Construct a small orthogonal/unitary rotation in folding space.
+        #
+        # K† = -K, so U = exp(ϵ K) is unitary.
+        # --------------------------------------------------------------
+        K = zeros(Float64, nfold, nfold)
+
+        for α in 1:nfold, β in (α + 1):nfold
+            K[α, β] = 1.0
+            K[β, α] = -1.0
+        end
+
+        # Normalize so that ϵ remains the characteristic rotation scale
+        # rather than growing strongly with the number of folding sectors.
+        K ./= opnorm(K)
+
+        U = exp(ϵ * K)
+
+        # --------------------------------------------------------------
+        # Extract orbital-valued folding blocks
+        #
+        # blocks[α, β] corresponds to
+        #
+        #     ρ_{αβ}
+        #
+        # and retains all orbital indices.
+        # --------------------------------------------------------------
+        blocks = Matrix{ITensor}(undef, nfold, nfold)
+
+        for α in 1:nfold, β in 1:nfold
+            blocks[α, β] =
+                ρ_k *
+                onehot(ifold => α) *
+                onehot(ifold_p => β)
+        end
+
+        # --------------------------------------------------------------
+        # Compute
+        #
+        #     ρ'_{ab} = Σ_{αβ}
+        #                  U[a,α] ρ_{αβ} U†[β,b]
+        #
+        #              = Σ_{αβ}
+        #                  U[a,α] ρ_{αβ} conj(U[b,β]).
+        # --------------------------------------------------------------
+        ρ_new = 0.0 * ρ_k
+
+        for a in 1:nfold, b in 1:nfold
+            block_new = 0.0 * blocks[1, 1]
+
+            for α in 1:nfold, β in 1:nfold
+                coeff = U[a, α] * conj(U[b, β])
+
+                if !iszero(coeff)
+                    block_new += coeff * blocks[α, β]
+                end
+            end
+
+            ρ_new +=
+                block_new *
+                onehot(ifold => a) *
+                onehot(ifold_p => b)
+        end
+
+        result_tensors[ikr] = ρ_new
+    end
+
+    return FullFoldedTensor(
+        tensors = result_tensors
+    )
+end
+
+function build_full_tensor(
+    block_fn::F,
+    momentum_grid::MomentumGrid{D, N}
+) where {D, N, F}
+    gridpoints = get_momentum_gridpoints(momentum_grid)
+
+    tensors = Vector{ITensor}(undef, length(gridpoints))
+
+    for (i, (ik_vals, k)) in enumerate(gridpoints)
+        tensors[i] = block_fn((k, ik_vals))
+    end
+
+    return FullTensor{N}(tensors)
+end
+
+function build_full_tensor(
+    block_fn::F,
+    settings::ProblemSettings
+) where {F}
+    return build_full_tensor(settings.momentum_grid, block_fn)
+end

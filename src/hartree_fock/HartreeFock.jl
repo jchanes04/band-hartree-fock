@@ -1,7 +1,19 @@
 module HartreeFock
 
 using ..BandHartreeFock
-using ..BandHartreeFock: CentralInteraction, MomentumConservingInteraction, HFProblem, HFResult, FullTensor, FullFoldedTensor
+using ..BandHartreeFock:
+    CentralInteraction,
+    MomentumConservingInteraction,
+    HFProblem,
+    HFResult,
+    FullTensor,
+    FullFoldedTensor,
+    MomentumGrid,
+    AbstractInteraction,
+    FoldedMomentum,
+    UniformMomentum,
+    HartreeTreatment,
+    AbstractFullTensor
 import ..Utils
 import ..OrderParameters
 

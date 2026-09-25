@@ -2,74 +2,63 @@ using ITensors, Parameters
 using ..BandHartreeFock
 using ..BandHartreeFock: MomentumConservingInteraction, CentralInteraction, AbstractInteraction
 
-function construct_central_interaction(
-    ft_potential::Function,
-    settings::ProblemSettings
+function construct_momentum_interaction_matrix(
+    potential,
+    momentum_grid,
+    radial::Bool
 )
-    @unpack momentum_grid, = settings
-    momentum_indices = get_momentum_indices(momentum_grid)
-    momentum_indices_p = map(prime, momentum_indices)
-    grid_dims = map(dim, momentum_indices)
-
-    A_array = [
-        let
-            wrapped = momentum_grid.domain isa LatticeBZ ?
-                wrap_to_BZ(k .- kp, momentum_grid.domain) :
-                k .- kp
-            ft_potential(norm(wrapped))
-        end
-        for (_, k) in get_momentum_gridpoints(momentum_grid),
-            (_, kp) in get_momentum_gridpoints(momentum_grid)
+    k_points = [
+        k
+        for (_, k) in get_momentum_gridpoints(momentum_grid)
     ]
 
-    momentum_transfer_tensor = ITensor(
-        reshape(
-            A_array,
-            grid_dims...,
-            grid_dims...
-        ),
-        momentum_indices...,
-        momentum_indices_p...
+    return [
+        let
+            q = k - kp
+            wrapped_q = momentum_grid.domain isa LatticeBZ ?
+                wrap_to_BZ(q, momentum_grid.domain) :
+                q
+
+            radial ?
+                potential(norm(wrapped_q)) :
+                potential(wrapped_q)
+        end
+        for k in k_points, kp in k_points
+    ]
+end
+
+function construct_central_interaction(
+    ft_potential::F,
+    settings::ProblemSettings
+) where {F}
+    @unpack momentum_grid = settings
+
+    interaction_matrix = construct_momentum_interaction_matrix(
+        ft_potential,
+        momentum_grid,
+        true
     )
 
     return CentralInteraction(
         ft_potential,
-        momentum_transfer_tensor
+        interaction_matrix
     )
 end
 
 function construct_momentum_conserving_interaction(
-    ft_potential::Function,
+    ft_potential::F,
     settings::ProblemSettings
-)
-    @unpack momentum_grid, = settings
-    momentum_indices = get_momentum_indices(momentum_grid)
-    momentum_indices_p = map(prime, momentum_indices)
-    grid_dims = map(dim, momentum_indices)
+) where {F}
+    @unpack momentum_grid = settings
 
-    A_array = [
-        let
-            wrapped = momentum_grid.domain isa LatticeBZ ?
-                wrap_to_BZ(k .- kp, momentum_grid.domain) :
-                k .- kp
-            ft_potential(wrapped)
-        end
-        for (_, k) in get_momentum_gridpoints(momentum_grid),
-            (_, kp) in get_momentum_gridpoints(momentum_grid)
-    ]
-
-    momentum_transfer_tensor = ITensor(
-        reshape(
-            A_array,
-            grid_dims...,
-            grid_dims...
-        ),
-        momentum_indices...,
-        momentum_indices_p...
+    interaction_matrix = construct_momentum_interaction_matrix(
+        ft_potential,
+        momentum_grid,
+        false
     )
 
-    return CentralInteraction(
+    return MomentumConservingInteraction(
         ft_potential,
-        momentum_transfer_tensor
+        interaction_matrix
     )
 end

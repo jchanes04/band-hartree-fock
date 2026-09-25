@@ -56,32 +56,26 @@ function plot_filled_states_plane(
     band_num::Int64 = 1, plot_kwargs::NamedTuple=NamedTuple(), T::Number = 0.01
 ) where {D, N, MG <: TriangularGrid}
     @unpack momentum_grid, iorbs = problem.settings
-    ik, = get_momentum_indices(momentum_grid)
 
     states_per_k = prod(dim, values(iorbs))
-    num_gridpoints = dim(ik)
+    num_gridpoints = get_num_gridpoints(momentum_grid)
 
     energies, _ = get_interacting_bands(problem, solver_settings)
 
     num_filled_states = filling_frac * num_gridpoints * states_per_k
     μ = find_μ(energies, num_filled_states, T=T)
-    iband = uniqueind(energies, ik)
-    occupancy_tens = map(x -> n_F(x, μ, T), energies * onehot(iband => band_num))
+    occupancies = [
+        n_F(E_k[band_num], μ, T)
+        for E_k in energies
+    ]
 
     kxs = Float64[]
     kys = Float64[]
-    occupancies = Float64[]
     
-    for (ik_vals, k) in get_momentum_gridpoints(momentum_grid)
-        ik_val, = ik_vals
+    for (_, k) in get_momentum_gridpoints(momentum_grid)
         kx, ky = k
         push!(kxs, kx)
         push!(kys, ky)
-
-        occ = occupancy_tens[
-            ik => ik_val
-        ]
-        push!(occupancies, occ)
     end
 
     occ_plot = scatter(
@@ -259,33 +253,27 @@ function plot_filled_fermi_surface(
     band_num::Int64 = 1, plot_kwargs::NamedTuple=NamedTuple(), T::Number = 0.01
 ) where {D, N, MG <: TriangularGrid, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
     @unpack momentum_grid, iorbs = problem.settings
-    ik, = get_momentum_indices(momentum_grid)
 
     states_per_k = prod(dim, values(iorbs))
-    num_gridpoints = dim(ik)
+    num_gridpoints = get_num_gridpoints(momentum_grid)
 
     energies, _ = get_interacting_bands(problem, solver_settings)
 
     num_filled_states = filling_frac * num_gridpoints * states_per_k
     μ = find_μ(energies, num_filled_states, T=T)
-    iband = uniqueind(energies, (ik,))
-    occupancy_tens = map(x -> n_F(x, μ, T), energies * onehot(iband => band_num))
+    occupancies = [
+        n_F(E_k[band_num], μ, T)
+        for E_k in energies
+    ]
 
     points = Tuple{Float64, Float64}[]
     occ_vals = Float64[]
 
-    for (ik_vals, k) in get_momentum_gridpoints(momentum_grid)
-        ik_val, = ik_vals
+    for (ik, (_, k)) in enumerate(get_momentum_gridpoints(momentum_grid))
         kx, ky = k
 
         push!(points, (kx, ky))
-
-        push!(
-            occ_vals,
-            occupancy_tens[
-                ik => ik_val,
-            ]
-        )
+        push!(occ_vals, occupancies[ik])
     end
 
     segments = ContourSegment[]
@@ -298,6 +286,7 @@ function plot_filled_fermi_surface(
             occ_vals[i],
             occ_vals[j],
             occ_vals[k],
+            0.5
         )
 
         if segment !== nothing

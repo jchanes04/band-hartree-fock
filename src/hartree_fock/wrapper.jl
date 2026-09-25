@@ -9,7 +9,6 @@ function get_interacting_state(problem::HFProblem{D, N, MG, P}, solver_settings:
         energies, wv = get_interacting_bands(problem, solver_settings)
         @unpack filling_frac, μ = solver_settings.method
         @unpack momentum_grid, iorbs = problem.settings
-        momentum_indices = get_momentum_indices(momentum_grid)
 
         # Enforce that exactly one of filling_frac or μ is specified
         if (filling_frac === nothing) == (μ === nothing)
@@ -18,7 +17,7 @@ function get_interacting_state(problem::HFProblem{D, N, MG, P}, solver_settings:
 
         if μ === nothing
             states_per_k = prod(dim, values(iorbs))
-            num_gridpoints = mapreduce(dim, *, momentum_indices)
+            num_gridpoints = get_num_gridpoints(momentum_grid)
             num_filled_states = filling_frac * num_gridpoints * states_per_k
             μ = find_μ(energies, num_filled_states, T=0.001)
         end
@@ -32,7 +31,7 @@ function get_interacting_state(problem::HFProblem{D, N, MG, P}, solver_settings:
 end
 
 function get_interacting_result(
-    problem::HFProblem, solver_settings::SolverSettings{NaiveSCF};
+    problem::HFProblem, solver_settings::SolverSettings{<:NaiveSCF};
     store_ρs::Union{Bool, Int} = false,
     store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
     logging::Bool = true
@@ -52,7 +51,7 @@ function get_interacting_result(
 end
 
 function get_interacting_result(
-    problem::HFProblem, solver_settings::SolverSettings{ODAMethod};
+    problem::HFProblem, solver_settings::SolverSettings{<:ODAMethod};
     store_ρs::Union{Bool, Int} = false,
     store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
     logging::Bool = true
@@ -72,7 +71,7 @@ function get_interacting_result(
 end
 
 function get_interacting_result(
-    problem::HFProblem, solver_settings::SolverSettings{DIISMethod};
+    problem::HFProblem, solver_settings::SolverSettings{<:DIISMethod};
     store_ρs::Union{Bool, Int} = false,
     store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
     logging::Bool = true
@@ -92,7 +91,7 @@ function get_interacting_result(
 end
 
 function get_interacting_result(
-    problem::HFProblem, solver_settings::SolverSettings{FetchPreload};
+    problem::HFProblem, solver_settings::SolverSettings{<:FetchPreload};
     store_ρs::Union{Bool, Int} = false,
     store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
     logging::Bool = true
@@ -106,25 +105,25 @@ function get_interacting_result(
     return result
 end
 
-function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{NaiveSCF})
+function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{<:NaiveSCF})
     result = get_interacting_result(problem, solver_settings)
 
     return result.ρ_final
 end
 
-function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{ODAMethod})
+function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{<:ODAMethod})
     result = get_interacting_result(problem, solver_settings)
 
     return result.ρ_final
 end
 
-function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{DIISMethod})
+function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{<:DIISMethod})
     result = get_interacting_result(problem, solver_settings)
 
     return result.ρ_final
 end
 
-function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{FetchPreload})
+function get_interacting_state(problem::HFProblem, solver_settings::SolverSettings{<:FetchPreload})
     result = get_interacting_result(problem, solver_settings)
 
     return result.ρ_final
@@ -159,7 +158,7 @@ function get_interacting_bands(
         #
         folded_H0 = fold_full_tensor(
             problem,
-            FullTensor{N}(problem.hamiltonian)
+            problem.hamiltonian
         )
 
         HF_hamiltonian = folded_H0 + H_tens - F_tens

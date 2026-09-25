@@ -16,7 +16,11 @@ using ..BandHartreeFock: ProblemSettings,
     FullTensor,
     FullFoldedTensor,
     CentralInteraction,
-    MomentumConservingInteraction
+    MomentumConservingInteraction,
+    ContinuumDomain,
+    LatticeBZ,
+    MomentumGrid,
+    MomentumDomain
 
 include("interface.jl")
 
@@ -31,6 +35,7 @@ include("interaction_construction.jl")
 include("tensor_construction.jl")
 include("initialization.jl")
 include("symmetry.jl")
+include("exporting.jl")
 
 export get_noninteracting_spectrum_at_k,
     diagonalize_hamiltonian,
@@ -41,9 +46,10 @@ export get_noninteracting_spectrum_at_k,
     expected_filling,
     find_μ,
     onehots,
+    add_fold_coherence,
+    build_full_tensor,
     construct_central_interaction,
     construct_density_matrix_tensor,
-    construct_folded_density_matrix_tensor,
     construct_folded_ρ0,
     construct_momentum_conserving_interaction,
     compute_fock_tensor,
@@ -60,19 +66,19 @@ export get_noninteracting_spectrum_at_k,
     get_RBZ,
     get_RBZ_points,
     get_canonical_folding,
-    get_folding_tensor,
     get_folding_indices,
     get_folding_maps,
     get_fold_offset_maps,
     get_momentum_gridpoints,
-    get_momentum_indices,
     get_noninteracting_state,
+    get_num_gridpoints,
     get_grid_basis,
     get_triangular_neighbor_indices,
     get_grid_triangles,
     interpolate_triangular_grid,
     multiply_full_tensors,
     permutation_tensor,
+    real_inner,
     trace_full_tensor,
     wrap_to_BZ
 

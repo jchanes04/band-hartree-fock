@@ -56,64 +56,90 @@ function get_noninteracting_state_at_k(problem::HFProblem, ik_vals::NTuple{dim, 
     return state
 end
 
-function diagonalize_hamiltonian(problem::HFProblem, H::ITensor)
-    @unpack momentum_grid, iorbs = problem.settings
-    momentum_indices = get_momentum_indices(momentum_grid)
+function diagonalize_hamiltonian(
+    problem::HFProblem{D, N},
+    H::FullTensor{N}
+) where {D, N}
+    @unpack iorbs = problem.settings
 
-    iorbs_p = map(prime, iorbs)
+    orb_inds = Tuple(values(iorbs))
+    orb_inds_p = map(prime, orb_inds)
 
-    # Diagonalize first k-point to determine dimensions
-    H_first_k = H * onehots(momentum_indices, Tuple(1 for _ in momentum_indices))
-    D1, P1 = eigen(H_first_k, (iorbs..., ), (iorbs_p..., ))
-    iband1 = commonind(D1, P1)
-    Nband = dim(iband1)
+    nk = length(H.tensors)
 
+    energies = Vector{Vector{Float64}}(undef, nk)
+    wavefunctions = Vector{ITensor}(undef, nk)
+
+    # Uniform momentum blocks all have the same Hilbert-space dimension.
+    Nband = prod(dim, orb_inds)
+
+    # Use the same band index for every momentum block.
     iband = Index(Nband, "band")
     iband_unsorted = Index(Nband, "band_unsorted")
 
-    # Preallocate results
-    energies = ITensor(ComplexF64, momentum_indices..., iband)
-    eigenwavefunctions = ITensor(ComplexF64, momentum_indices..., iorbs..., iband)
+    for ik in eachindex(H.tensors)
+        H_at_k = H.tensors[ik]
 
-    for ik_vals in Iterators.product(map(eachval, momentum_indices)...)
-        # Select H(k)
-        H_at_k = H * onehots(momentum_indices, ik_vals)
+        # Diagonalize this momentum block.
+        D_tens, P = eigen(
+            H_at_k,
+            orb_inds,
+            orb_inds_p
+        )
 
-        # Diagonalize at this k
-        D, P = eigen(H_at_k, (iorbs...,), (iorbs_p...,))
-        iband_at_k = commonind(D, P)
+        iband_at_k = commonind(D_tens, P)
 
-        # Replace the local iband_at_k with the global iband
-        P_unsorted = replaceinds(P, iband_at_k => iband_unsorted)
+        # Extract and sort eigenvalues.
+        E_unsorted = real.(store(D_tens).data)
+        permutation_positions = sortperm(E_unsorted)
 
-        # Insert this k's data into the big tensors
-        D_unsorted = ITensor(store(D).data, iband_unsorted)
-        permutation_positions = sortperm(real.(store(D).data))
-        permutation_tens = permutation_tensor(iband_unsorted, iband, permutation_positions)
+        energies[ik] = E_unsorted[permutation_positions]
 
-        energies += D_unsorted * permutation_tens * onehots(momentum_indices, ik_vals)
+        # Replace the local band index from eigen() with a common
+        # temporary index, then sort into the global band index.
+        P_unsorted = replaceinds(
+            P,
+            iband_at_k => iband_unsorted
+        )
+
+        permutation_tens = permutation_tensor(
+            iband_unsorted,
+            iband,
+            permutation_positions
+        )
+
         P_sorted = P_unsorted * permutation_tens
-        eigenwavefunctions += swapinds(P_sorted, iorbs_p, iorbs) * onehots(momentum_indices, ik_vals)
+
+        # Convert the orbital output indices back to the unprimed
+        # orbital indices used by the wavefunction convention.
+        wavefunctions[ik] = swapinds(
+            P_sorted,
+            orb_inds_p,
+            orb_inds
+        )
     end
 
-    return real(energies), eigenwavefunctions
+    return energies, wavefunctions
 end
 
 function get_noninteracting_bands(problem::HFProblem)
-    bands = memoize_field!(problem.cache, :noninteracting_bands) do
+    fetched_bands = memoize_field!(problem.cache, :noninteracting_bands) do
         bands = diagonalize_hamiltonian(problem, problem.hamiltonian)
         return bands
     end
-    return bands
+    return fetched_bands
 end
 
 function get_noninteracting_state(
-    problem::HFProblem;
+    problem::HFProblem{D, N, MG, P, HT, MS};
     filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing,
     temperature::Union{Real, Nothing} = nothing
-)
+) where {
+    D, N,
+    MG <: MomentumGrid{D, N}, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: UniformMomentum
+}
     @unpack momentum_grid, iorbs = problem.settings
-    momentum_indices = get_momentum_indices(momentum_grid)
 
     # Enforce that exactly one of filling_frac or μ is specified
     if (filling_frac === nothing) == (μ0 === nothing)
@@ -125,24 +151,76 @@ function get_noninteracting_state(
         return bands
     end
 
-    if temperature === nothing
-        T = 0.001
-    else
-        T = temperature
-    end
+    T = something(temperature, 0.001)
 
-    if filling_frac === nothing
-        μ = μ0
+    μ = if filling_frac === nothing
+        μ0
     else
         states_per_k = prod(dim, values(iorbs))
-        num_gridpoints = mapreduce(dim, *, momentum_indices)
+        num_gridpoints = get_num_gridpoints(momentum_grid)
         num_filled_states = filling_frac * num_gridpoints * states_per_k
-        μ = find_μ(energies, num_filled_states; T=T)
+        find_μ(energies, num_filled_states; T=T)
     end
     
-    mixings = map(x -> n_F(x, μ, T), energies)
+    mixings = map(Ek -> map(E -> n_F(E, μ, T), Ek), energies)
 
-    ρ_tens = construct_density_matrix_tensor(problem, eigenwavefunctions, mixings)
+    ρ_tens = construct_density_matrix_tensor(
+        problem,
+        eigenwavefunctions,
+        mixings
+    )
+
+    return ρ_tens
+end
+
+function get_noninteracting_state(
+    problem::HFProblem{D, N, MG, P, HT, MS};
+    filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing,
+    temperature::Union{Real, Nothing} = nothing
+) where {
+    D, N, N_fold,
+    MG <: MomentumGrid{D, N}, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}
+}
+    @unpack momentum_grid, iorbs = problem.settings
+
+    # Enforce that exactly one of filling_frac or μ is specified
+    if (filling_frac === nothing) == (μ0 === nothing)
+        throw(ArgumentError("You must specify exactly one of `filling_frac` or `μ`."))
+    end
+
+    energies, eigenwavefunctions = memoize_field!(problem.cache, :noninteracting_bands) do
+        folded_hamiltonian = fold_full_tensor(
+            problem,
+            problem.hamiltonian
+        )
+
+        bands = diagonalize_folded_hamiltonian(
+            problem,
+            folded_hamiltonian
+        )
+
+        return (bands.energies, bands.wavefunctions)
+    end
+
+    T = something(temperature, 0.001)
+
+    μ = if filling_frac === nothing
+        μ0
+    else
+        states_per_k = prod(dim, values(iorbs))
+        num_gridpoints = get_num_gridpoints(momentum_grid)
+        num_filled_states = filling_frac * num_gridpoints * states_per_k
+        find_μ(energies, num_filled_states; T=T)
+    end
+    
+    mixings = map(Ekr -> map(E -> n_F(E, μ, T), Ekr), energies)
+
+    ρ_tens = construct_density_matrix_tensor(
+        problem,
+        eigenwavefunctions,
+        mixings
+    )
 
     return ρ_tens
 end

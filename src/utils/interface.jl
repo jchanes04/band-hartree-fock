@@ -56,13 +56,13 @@ Note that despite representing 2-dimensional ``k`` points, the triangular grid o
 function construct_triangular_grid end
 
 """
-    get_momentum_indices(momentum_grid::MomentumGrid)
+    get_num_gridpoints(momentum_grid::MomentumGrid)
 
-Get the momentum grid indices for the given momentum grid.
+Get the number of momentum states in a grid.
 
-Returns an iterable with `Index` entries. Note that different grid choices may return different numbers of momentum indices.
+Returns an `Int`.
 """
-function get_momentum_indices end
+function get_num_gridpoints end
 
 """
     get_momentum_gridpoints(momentum_grid::MomentumGrid)
@@ -155,13 +155,9 @@ Fetches the energy spectrum and eigenstates of the noninteracting Hamiltonian of
 
 The result from the problem cache is returned if it exists, otherwise the Hamiltonian is diagonalized to obtain the result.
 
-Returns a tuple with first entry `energies::ITensor` containing the energy spectrum and second entry `eigenstates::ITensor` containing the eigenstates of the tensors. Both tensors share a common index `iband` which is ordered in increasing energy, but cases with degenerate energies may have unstable ordering between degenerate states.
+Returns a tuple with first entry `energies::Vector{Vector{Float64}}` containing the energy spectrum and second entry `eigenstates::Vector{ITensor}` containing the eigenstates of the tensors. The energy values are accessed by `energies[k_idx][band]`. The eigenstates are indexed by `(iorbs..., iband)` where `iband` values are ordered by increasing energy.
 
-# `energies` Indices
-The `energies` tensor has an `iband` index and all momentum indices.
-
-# `eigenstates` Indices
-The `eigenstates` tensor has an `iband` index, all momentum indices, and all orbital indices.
+For folded problems, the momentum indices are in the reduced BZ, and the eigenstates have an extra index `ifold` which encodes the folding sector (note that mappings from `ifold_val`` => folding sector depend on the `kr_idx` value).
 """
 function get_noninteracting_bands end
 
@@ -182,3 +178,22 @@ function get_noninteracting_state end
 Interpolates a value onto a target point using its values at vertices of a triangular grid.
 """
 function interpolate_triangular_grid end
+
+"""
+    build_full_tensor(momentum_grid, block_fn) -> FullTensor
+
+Construct a `FullTensor` block-by-block over the momentum grid.
+
+`block_fn` is called as
+
+    block_fn(k, ik_vals)
+
+for each `(ik_vals, k)` returned by
+
+    get_momentum_gridpoints(momentum_grid)
+
+and must return the `ITensor` corresponding to that momentum block.
+
+The resulting `FullTensor` stores its blocks in the same order as `get_momentum_gridpoints(momentum_grid)`.
+"""
+function build_full_tensor end

@@ -1,6 +1,5 @@
 using ITensors, Parameters, Distances
 using ..BandHartreeFock
-using ..BandHartreeFock: AbstractInteraction, HartreeTreatment, UniformMomentum, FoldedMomentum, MomentumGrid, OrderParameter
 using .Utils
 using .OrderParameters
 
@@ -105,7 +104,6 @@ function iterate_ρ_tens_scf(
     ρ_tens = construct_density_matrix_tensor(
         problem,
         eigensystem.wavefunctions,
-        eigensystem.band_indices,
         occupations
     )
 
@@ -113,12 +111,15 @@ function iterate_ρ_tens_scf(
 end
 
 function iterate_ρ_tens_scf(
-    hartree_tens::ITensor, fock_tens::ITensor, problem::HFProblem{D, N, MG, P, HT, MS};
+    hartree_tens::FullTensor{N}, fock_tens::FullTensor{N}, problem::HFProblem{D, N, MG, P, HT, MS};
     filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing,
     temperature::Union{Real, Nothing} = nothing
-) where {D, N, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+) where {
+    D, N,
+    MG <: MomentumGrid{D}, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: UniformMomentum
+}
     @unpack momentum_grid, iorbs = problem.settings
-    momentum_indices = get_momentum_indices(momentum_grid)
 
     energies, eigenwavefunctions = diagonalize_hamiltonian(problem, problem.hamiltonian + hartree_tens - fock_tens)
 
@@ -133,12 +134,12 @@ function iterate_ρ_tens_scf(
         μ = μ0
     else
         states_per_k = prod(dim, values(iorbs))
-        num_gridpoints = mapreduce(dim, *, momentum_indices)
+        num_gridpoints = get_num_gridpoints(momentum_grid)
         num_filled_states = filling_frac * num_gridpoints * states_per_k
         μ = find_μ(energies, num_filled_states; T=T)
     end
-    
-    mixings = map(x -> n_F(x, μ, T), energies)
+
+    mixings = map(Ek -> map(E -> n_F(E, μ, T), Ek), energies)
 
     ρ_tens = construct_density_matrix_tensor(problem, eigenwavefunctions, mixings)
 
@@ -151,7 +152,7 @@ Settings for an instance of a solver using the naive self-consistent Fock method
 This struct has been defined to use keyword arguments in the constructor.
 
 # Fields
-- `ρ0::ITensor`: (Optional) Initial density matrix to start iteration.
+- `ρ0::Union{FullTensor, FullFoldedTensor}`: (Optional) Initial density matrix to start iteration.
     If omitted, then the noninteracting ground state is used.
 - `filling_frac::Real`: The fraction of total electron states that are occupied.
     Exactly one of `filling_frac`, `μ` should be specified.
@@ -170,15 +171,15 @@ This struct has been defined to use keyword arguments in the constructor.
 # `ρ0` Indices
 `ρ0` must have full/full-folded indices. A folded-momentum problem will accept a `ρ0` with full indices and convert it into a tensor with full-folded indices which is diagonal in the folding index (no mixing between momentum gridpoints).
 """
-@with_kw struct NaiveSCF <: HFMethod
-    ρ0::Union{FullTensor, FullFoldedTensor, ITensor, Nothing} = nothing
+@with_kw struct NaiveSCF{ProjFunc <: Function} <: HFMethod
+    ρ0::Union{FullTensor, FullFoldedTensor, Nothing} = nothing
     filling_frac::Union{Real, Nothing} = nothing
     μ::Union{Real, Nothing} = nothing
-    termwise_tol::Real = 1e-9
+    termwise_tol::Float64 = 1e-9
     max_iter::Int64 = 60
-    mix_frac::Real = 0.1
+    mix_frac::Float64 = 0.1
     temperature::Union{Real, Nothing, Function} = nothing
-    projection::Function = x -> x
+    projection::ProjFunc = x -> x
 end
 
 function naive_SCF(
@@ -186,7 +187,11 @@ function naive_SCF(
     store_ρs::Union{Bool, Int} = false,
     store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
     logging::Bool = true
-) where {D, N, MG <: MomentumGrid{D}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: UniformMomentum}
+) where {
+    D, N,
+    MG <: MomentumGrid{D}, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: UniformMomentum
+}
     @unpack ρ0,
         filling_frac,
         μ,
@@ -196,8 +201,6 @@ function naive_SCF(
         temperature,
         projection = method
     @unpack momentum_grid, iorbs = problem.settings
-
-    momentum_indices = get_momentum_indices(momentum_grid)
 
     # Enforce that exactly one of filling_frac or μ is specified
     if (filling_frac === nothing) == (μ === nothing)
@@ -210,22 +213,22 @@ function naive_SCF(
         end
         energies, wv = get_noninteracting_bands(problem)
 
-        if temperature === nothing
-            T = 0.001
+        T = if temperature === nothing
+            0.001
         elseif temperature isa Real
-            T = temperature
+            temperature
         else
-            T = temperature(1)
+            temperature(1)
         end
 
         if μ === nothing
             states_per_k = prod(dim, values(iorbs))
-            num_gridpoints = mapreduce(x -> dim(x), *, momentum_indices)
+            num_gridpoints = get_num_gridpoints(momentum_grid)
             num_filled_states = filling_frac * num_gridpoints * states_per_k
             μ = find_μ(energies, num_filled_states; T=T)
         end
 
-        mixings = map(x -> n_F(x, μ, T), energies)
+        mixings = map(Ek -> map(E -> n_F(E, μ, T), Ek), energies)
         if logging
             println("Mixings found, constructing initial ρ...")
         end
@@ -235,19 +238,20 @@ function naive_SCF(
         end
     end
 
+    save_ρ_points = nothing
     if store_ρs === true
         save_ρs = true
-        save_ρ_points = nothing
-        ρ_trace = Vector{Union{ITensor, Nothing}}(nothing, max_iter + 1)
+        ρ_trace = Vector{Union{FullTensor{N}, Nothing}}(nothing, max_iter + 1)
     elseif store_ρs !== false && store_ρs !== 0
         save_ρs = true
         save_ρ_points = round.(Int, LinRange(1, max_iter, store_ρs))
-        ρ_trace = Vector{Union{ITensor, Nothing}}(nothing, store_ρs)
+        ρ_trace = Vector{Union{FullTensor{N}, Nothing}}(nothing, store_ρs)
     else
         save_ρs = false
         ρ_trace = nothing
     end
 
+    save_order_param_points = nothing
     if store_order_params === nothing
         order_param_vals = nothing
         order_param_vec = nothing
@@ -273,7 +277,7 @@ function naive_SCF(
     end
 
     ρ = ρ0
-    N_entries = dim(ρ)
+    N_entries = sum(T -> prod(dim, inds(T)), ρ.tensors)
 	counter = 0
     termwise_error_list = Vector{Union{Float64, Nothing}}(nothing, max_iter)
     error = Inf
@@ -412,8 +416,7 @@ function naive_SCF(
     # exactly one ragged block per RBZ point.
     # ------------------------------------------------------------
 
-    full_tens_H = FullTensor{N}(tensor=problem.hamiltonian)
-    folded_H0 = fold_full_tensor(problem, full_tens_H)
+    folded_H0 = fold_full_tensor(problem, problem.hamiltonian)
 
     # ------------------------------------------------------------
     # Initial density matrix
@@ -443,35 +446,10 @@ function naive_SCF(
 
     elseif ρ0 isa FullTensor
         # A translationally invariant/full-BZ density matrix.
-        folded_ρ0 = construct_folded_density_matrix_tensor(
-            problem,
-            ρ0
-        )
+        folded_ρ0 = fold_full_tensor(problem, ρ0)
 
     elseif ρ0 isa FullFoldedTensor
         folded_ρ0 = ρ0
-
-    elseif ρ0 isa ITensor
-        # Optional backward compatibility for a raw full-BZ ITensor.
-        momentum_indices = get_momentum_indices(momentum_grid)
-        orb_inds = Tuple(values(iorbs))
-        orb_inds_p = map(prime, orb_inds)
-
-        if hasinds(
-            ρ0,
-            momentum_indices..., orb_inds..., orb_inds_p...
-        )
-            folded_ρ0 = construct_folded_density_matrix_tensor(
-                problem,
-                FullTensor{N}(tensor = ρ0)
-            )
-        else
-            throw(ArgumentError(
-                "A raw ITensor ρ0 must have ordinary full-BZ indices. " *
-                "Ragged folded density matrices must now be supplied " *
-                "as FullFoldedTensor."
-            ))
-        end
 
     else
         throw(ArgumentError(
@@ -592,7 +570,6 @@ function naive_SCF(
     ρ = folded_ρ0
 
     counter = 0
-    error = Inf
     termwise_error = Inf
 
     termwise_error_list = Float64[]

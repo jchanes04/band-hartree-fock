@@ -42,7 +42,9 @@ function initialize_problem(setup_data::CDWProblemSetupData)
         params=params
     )
 
-    hamiltonian = construct_hamiltonian(settings)
+    hamiltonian = build_full_tensor(momentum_grid) do (k, _)
+        hamiltonian_block(k, settings)
+    end
 
     details = CDWProblemDetails(
         momentum_domain=momentum_domain,
@@ -55,34 +57,26 @@ function initialize_problem(setup_data::CDWProblemSetupData)
     return details
 end
 
-function construct_hamiltonian(settings::ProblemSettings)
-    @unpack iorbs, momentum_grid, params = settings
+function hamiltonian_block(k, settings)
+    @unpack iorbs, params = settings
     iorb, = iorbs
     @unpack t, = params
 
-    ikx, iky = get_momentum_indices(momentum_grid)
+    kx, ky = k
 
-    result = ITensor(ComplexF64, ikx, iky, iorb, iorb')
-    for (ik_vals, k) in get_momentum_gridpoints(momentum_grid)
-        ikx_val, iky_val = ik_vals
-        kx, ky = k
+    block = ITensor(ComplexF64, iorb, iorb')
+    block[
+        iorb => 1,
+        iorb' => 1
+    ] = -2 * t * (cos(kx) + cos(ky))
 
-        result[
-            ikx => ikx_val,
-            iky => iky_val,
-            iorb => 1,
-            iorb' => 1
-        ] = -2 * t * (cos(kx) + cos(ky))
-    end
-
-    return result
+    return block
 end
 
 function create_potential_function(settings::ProblemSettings)
     @unpack momentum_grid, params = settings
     @unpack V0, = params
-    momentum_indices = get_momentum_indices(momentum_grid)
-    num_gridpoints = mapreduce(dim, *, momentum_indices)
+    num_gridpoints = get_num_gridpoints(momentum_grid)
 
     return q -> 2 * V0 * (cos(q[1]) + cos(q[2])) / num_gridpoints
 end

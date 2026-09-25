@@ -31,7 +31,6 @@ Instead, use the [`construct_parallelogram_grid`](@ref BandHartreeFock.Utils.con
 """
 struct ParallelogramGrid{MD <: MomentumDomain, D} <: MomentumGrid{D, D}
     domain::MD
-    indices::NTuple{D, Index}
     grid_k_points::Vector{SVector{D, Float64}}
     grid_index_points::Vector{NTuple{D, Int}}
     wrap_edges::Bool
@@ -46,7 +45,6 @@ Instead, use the [`construct_triangular_grid`](@ref BandHartreeFock.Utils.constr
 """
 struct TriangularGrid{MD <: MomentumDomain, D} <: MomentumGrid{D, 1}
     domain::MD
-    index::Index{Int64}
     num_layers::Int
     offset_angle::Float64
     k_spacing::Float64
@@ -61,7 +59,6 @@ This grid is not yet implemented into the rest of the library.
 struct CutoffGrid{D} <: MomentumGrid{D, 1}
     domain::ContinuumDomain{D}
     cutoff::Float64
-    index::Index{Int64}
     grid_k_points::Vector{SVector{D, Float64}}
 end
 
@@ -93,14 +90,13 @@ ProblemSettings(; iorbs, momentum_grid, params) = ProblemSettings(iorbs, momentu
     RBZ_fold_to_m::Vector{Vector{NTuple{N_fold, Int}}} # [ikr][ifold] -> fold offset tuple
     RBZ_m_to_fold::Vector{Dict{NTuple{N_fold, Int}, Int}} # [ikr][fold offset tuple] -> ifold
     folding_indices::Vector{Index{Int64}}
-    combiner_tens::Vector{ITensor}
     canonical_mappings::Dict{NTuple{N_fold, Int}, NTuple{N_fold, Int}}
 end
 
 abstract type AbstractFullTensor{N} end
 
 @with_kw struct FullTensor{N} <: AbstractFullTensor{N}
-    tensor::ITensor
+    tensors::Vector{ITensor}
 end
 
 @with_kw struct FullFoldedTensor <: AbstractFullTensor{1}
@@ -143,13 +139,13 @@ mutable struct HFCache{D, N, N_fold, TensType <: AbstractFullTensor}
     momentum_folding::Union{MomentumFolding{D, N, N_fold}, Nothing}
     noninteracting_spectrum_at_k::Dict{NTuple{N, Int}, Vector{Float64}}
     noninteracting_state_at_k::Dict{NTuple{N, Int}, ITensor}
-    noninteracting_bands::Union{Tuple{ITensor, ITensor}, Nothing}
+    noninteracting_bands::Union{
+        Tuple{Vector{Vector{Float64}}, Vector{ITensor}},
+        Nothing
+    }
     interacting_bands::Dict{
-        Symbol, 
-        Union{
-            Tuple{ITensor, ITensor},
-            Tuple{Vector{Vector{Float64}}, Vector{ITensor}}
-        }
+        Symbol,
+        Tuple{Vector{Vector{Float64}}, Vector{ITensor}}
     }
     interacting_result::Dict{Symbol, HFResult{TensType}}
 end
@@ -166,12 +162,12 @@ Instead, use the [`construct_central_interaction`](@ref BandHartreeFock.Utils.co
 """
 struct CentralInteraction <: AbstractInteraction
     ft_potential::FunctionWrapper{Float64, Tuple{Float64}}
-    tensor::ITensor
+    values::Matrix{Float64}
 end
 
 struct MomentumConservingInteraction{D} <: AbstractInteraction
     ft_potential::FunctionWrapper{Float64, Tuple{SVector{D, Float64}}}
-    tensor::ITensor
+    values::Matrix{Float64}
 end
 
 struct GeneralInteraction <: AbstractInteraction
@@ -211,22 +207,20 @@ struct UniformMomentum <: MomentumStructure end
 @with_kw struct FoldedMomentum{N_fold, D} <: MomentumStructure
     Qs::NTuple{N_fold, SVector{D, Float64}}
     truncation_limit::Int = 2
+    k_tol::Float64 = 1e-12
 end
 
 """
 Specifications for a physical Hartree-Fock problem, created by the user
 
 # Fields
-- `hamiltonian::ITensor`: The base noninteracting Hamiltonian for the problem
+- `hamiltonian::FullTensor`: The base noninteracting Hamiltonian for the problem
 - `interaction::AbstractInteraction`: Data for a specific type of interaction potential
 - `hartree_treatment::HartreeTreatment`: How to treat the Hartree term in computation.
     Many common problems have significant simplification or cancellation of this term,
     so a correct choice can significantly speed up computation or, in some cases,
     be critical for computing a physically-meaningful solution.
 - `settings::ProblemSettings`: Settings for the specific problem instance
-
-# `hamiltonian` indices
-`hamiltonian` has full indices. Note that the unprimed orbital indices are used as the row indices and the primed orbital indices are used as the column indices.
 """
 struct HFProblem{
     D,
@@ -238,7 +232,7 @@ struct HFProblem{
     PS <: ProblemSettings{D, N, MG},
     C <: HFCache{D, N}
 }
-    hamiltonian::ITensor
+    hamiltonian::FullTensor{N}
     interaction::P
     hartree_treatment::HT
     momentum_structure::MS
@@ -247,7 +241,7 @@ struct HFProblem{
 end
 
 function HFProblem(;
-    hamiltonian::ITensor,
+    hamiltonian::FullTensor,
     interaction::P,
     hartree_treatment::HT,
     momentum_structure::MS,
