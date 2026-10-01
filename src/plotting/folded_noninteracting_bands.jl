@@ -381,6 +381,301 @@ function plot_bands_along_grid_slice_reduced(
     return plt
 end
 
+function plot_bands_along_grid_slice(
+    problem::HFProblem{D, N, MG, P, HT, MS},
+    axis::TriangularAxis;
+    unfolded::Bool = false,
+    band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    band_color_operator::Union{ITensor, Nothing} = nothing,
+    plot_kwargs::NamedTuple = NamedTuple()
+) where {
+    D, N, N_fold,
+    MG <: TriangularGrid, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}
+}
+    if unfolded
+        return plot_bands_along_grid_slice_unfolded(
+            problem,
+            axis;
+            band_nums = band_nums,
+            band_color_operator = band_color_operator,
+            plot_kwargs = plot_kwargs
+        )
+    else
+        return plot_bands_along_grid_slice_reduced(
+            problem,
+            axis;
+            band_nums = band_nums,
+            band_color_operator = band_color_operator,
+            plot_kwargs = plot_kwargs
+        )
+    end
+end
+
+function plot_bands_along_grid_slice_reduced(
+    problem::HFProblem{D, N, MG, P, HT, MS},
+    axis::TriangularAxis;
+    band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    band_color_operator::Union{ITensor, Nothing} = nothing,
+    interpolation_resolution::Int = 200,
+    plot_kwargs::NamedTuple = NamedTuple()
+) where {
+    D, N, N_fold,
+    MG <: TriangularGrid, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}
+}
+    if D != 2
+        throw(ErrorException(
+            "Natural-neighbor RBZ slice plotting is currently implemented " *
+            "only for 2D systems."
+        ))
+    end
+
+    @unpack momentum_grid, iorbs = problem.settings
+
+    #
+    # Use the corresponding full-grid slice to determine the physical
+    # direction associated with this TriangularAxis.
+    #
+    grid_slice = get_grid_slice(momentum_grid, axis)
+
+    if length(grid_slice) < 2
+        throw(ErrorException(
+            "Cannot determine a slice direction from fewer than two grid points."
+        ))
+    end
+
+    k_first = first(grid_slice)[3]
+    k_last = last(grid_slice)[3]
+
+    slice_direction = k_last - k_first
+    slice_direction /= norm(slice_direction)
+
+    # A TriangularAxis always describes an axis through Γ.
+    k_ref = zero(k_first)
+
+    #
+    # Fold and diagonalize H0.
+    #
+    folded_H0 = fold_full_tensor(
+        problem,
+        FullTensor{N}(problem.hamiltonian)
+    )
+
+    energies, wavefunctions, band_indices =
+        diagonalize_folded_hamiltonian(problem, folded_H0)
+
+    reduced_k_points = get_RBZ_points(problem)
+
+    num_kr = length(reduced_k_points)
+
+    if num_kr != length(energies)
+        throw(ErrorException(
+            "RBZ point count does not match folded spectrum block count."
+        ))
+    end
+
+    #
+    # Determine the intersection of the requested axis with the RBZ.
+    #
+    hull_vertices = convex_hull(reduced_k_points)
+    hull_polygon = VPolygon(hull_vertices)
+
+    hull_s_vals = [
+        dot(k - k_ref, slice_direction)
+        for k in hull_vertices
+    ]
+
+    s_grid = LinRange(
+        minimum(hull_s_vals),
+        maximum(hull_s_vals),
+        interpolation_resolution
+    )
+
+    slice_k_points = [
+        k_ref + s * slice_direction
+        for s in s_grid
+    ]
+
+    #
+    # Determine requested bands.
+    #
+    max_num_bands = maximum(length, energies)
+
+    if band_nums === nothing
+        band_nums = collect(1:max_num_bands)
+    elseif any(band_num -> !(1 <= band_num <= max_num_bands), band_nums)
+        throw(ArgumentError(
+            "Requested bands must lie between 1 and $max_num_bands."
+        ))
+    end
+
+    all_kxs = [k[1] for k in reduced_k_points]
+    all_kys = [k[2] for k in reduced_k_points]
+
+    plt = plot()
+
+    for band_num in band_nums
+        #
+        # Because the folded representation is ragged, this band may not
+        # exist at every reduced momentum.
+        #
+        has_band = [
+            band_num <= length(energies[ikr])
+            for ikr in eachindex(energies)
+        ]
+
+        valid_ikrs = findall(has_band)
+
+        if length(valid_ikrs) < 3
+            @warn(
+                "Skipping band $band_num: it exists at only " *
+                "$(length(valid_ikrs)) RBZ points."
+            )
+            continue
+        end
+
+        valid_kxs = [
+            reduced_k_points[ikr][1]
+            for ikr in valid_ikrs
+        ]
+
+        valid_kys = [
+            reduced_k_points[ikr][2]
+            for ikr in valid_ikrs
+        ]
+
+        valid_Es = [
+            energies[ikr][band_num]
+            for ikr in valid_ikrs
+        ]
+
+        energy_itp = NaturalNeighbours.interpolate(
+            valid_kxs,
+            valid_kys,
+            valid_Es
+        )
+
+        #
+        # Prevent interpolation through regions where the local ragged
+        # block does not contain this band.
+        #
+        support_itp = NaturalNeighbours.interpolate(
+            all_kxs,
+            all_kys,
+            Float64.(has_band)
+        )
+
+        E_slice = fill(NaN, length(s_grid))
+
+        #
+        # Optional operator expectation values for line coloring.
+        #
+        color_itp = nothing
+
+        if band_color_operator !== nothing
+            valid_colors = Float64[]
+
+            orb_inds = Tuple(values(iorbs))
+
+            for ikr in valid_ikrs
+                iband = band_indices[ikr]
+
+                ψ = wavefunctions[ikr] * onehot(iband => band_num)
+
+                # ψ now carries the local folding index and orbital indices.
+                ifold = only(
+                    i for i in inds(ψ)
+                    if !(i in orb_inds)
+                )
+
+                folded_operator =
+                    band_color_operator * delta(ifold, prime(ifold))
+
+                color_val =
+                    scalar(dag(prime(ψ)) * folded_operator * ψ)
+
+                push!(valid_colors, real(color_val))
+            end
+
+            color_itp = NaturalNeighbours.interpolate(
+                valid_kxs,
+                valid_kys,
+                valid_colors
+            )
+        end
+
+        color_slice = band_color_operator === nothing ?
+            nothing :
+            fill(NaN, length(s_grid))
+
+        for i in eachindex(slice_k_points)
+            k = slice_k_points[i]
+
+            # Do not extrapolate beyond the reduced Brillouin zone.
+            if !(k ∈ hull_polygon)
+                continue
+            end
+
+            #
+            # Require the complete local interpolation triangle to contain
+            # this band.
+            #
+            support = support_itp(
+                k[1],
+                k[2];
+                method = NaturalNeighbours.Triangle()
+            )
+
+            if !(
+                isfinite(support) &&
+                isapprox(support, 1.0; atol = 1e-10)
+            )
+                continue
+            end
+
+            E_slice[i] = energy_itp(k[1], k[2])
+
+            if color_slice !== nothing
+                color_slice[i] = color_itp(k[1], k[2])
+            end
+        end
+
+        if band_color_operator === nothing
+            plot!(
+                plt,
+                s_grid,
+                E_slice;
+                label = "Band $band_num",
+                plot_kwargs...
+            )
+        else
+            plot!(
+                plt,
+                s_grid,
+                E_slice;
+                line_z = color_slice,
+                label = "Band $band_num",
+                plot_kwargs...
+            )
+        end
+    end
+
+    if !haskey(plot_kwargs, :title)
+        title!(plt, "Folded bands along $axis")
+    end
+
+    if !haskey(plot_kwargs, :xlabel)
+        xlabel!(plt, "k∥")
+    end
+
+    if !haskey(plot_kwargs, :ylabel)
+        ylabel!(plt, "Energy")
+    end
+
+    return plt
+end
+
 function plot_bands_along_direction(
     problem::HFProblem{D, N, MG, P, HT, MS}, direction;
     unfolded::Bool = false,

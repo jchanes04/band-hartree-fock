@@ -191,3 +191,34 @@ function _direction_slice_geometry(
         slice_k_points
     )
 end
+
+function get_grid_slice(
+    grid::TriangularGrid,
+    axis::TriangularAxis;
+    atol::Real = 1e-10
+)
+    base_angle = if axis.family == VertexAxis
+        0.0
+    elseif axis.family == EdgeAxis
+        π / 6
+    else
+        error("Unknown triangular axis family $(axis.family)")
+    end
+
+    θ = grid.offset_angle + base_angle + (axis.axis - 1) * π / 3
+
+    e_parallel = SVector(cos(θ), sin(θ))
+    e_perp = SVector(-sin(θ), cos(θ))
+
+    gridpoints = get_momentum_gridpoints(grid)
+
+    slice = [
+        (iblock, ik_vals, k)
+        for (iblock, (ik_vals, k)) in enumerate(gridpoints)
+        if abs(dot(k, e_perp)) <= atol
+    ]
+
+    sort!(slice; by = x -> dot(x[3], e_parallel))
+
+    return slice
+end

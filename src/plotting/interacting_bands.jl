@@ -150,55 +150,162 @@ function plot_bands_along_grid_slice(
 end
 
 function plot_bands_along_grid_slice(
-    problem::HFProblem{D, N, MG}, solver_settings::SolverSettings, grid_index::Int;
+    problem::HFProblem{D, N, MG, P, HT, MS}, solver_settings::SolverSettings, axis::TriangularAxis;
     band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
-    band_color_operator::Union{ITensor, Nothing} = nothing,
     plot_kwargs::NamedTuple=NamedTuple()
-) where {D, N, MG <: TriangularGrid}
-    @unpack momentum_grid, = problem.settings
+) where {
+    D, N,
+    MG <: TriangularGrid, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: UniformMomentum
+}
+    return plot_bands_along_grid_slice_unfolded(
+        problem, solver_settings, axis;
+        band_nums = band_nums,
+        plot_kwargs = plot_kwargs
+    )
+end
 
-    if grid_index <= 0 || grid_index > 3
-        throw(ErrorException("Invalid grid index $grid_index, valid values are 1, 2, 3"))
+function plot_bands_along_grid_slice_unfolded(
+    problem::HFProblem{D, N, MG, P, HT, MS}, solver_settings::SolverSettings, axis::TriangularAxis;
+    band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    plot_kwargs::NamedTuple = NamedTuple()
+) where {
+    D, N, N_fold,
+    MG <: TriangularGrid,
+    P <: AbstractInteraction,
+    HT <: HartreeTreatment,
+    MS <: FoldedMomentum{N_fold, D}
+}
+    @unpack momentum_grid, iorbs = problem.settings
+
+    interacting_bands = get_interacting_bands(
+        problem,
+        solver_settings
+    )
+
+    energies = interacting_bands[1]
+    wavefunctions = interacting_bands[2]
+
+    folding_map, _ = get_folding_maps(problem)
+    folding_indices = get_folding_indices(problem)
+
+    grid_slice = get_grid_slice(momentum_grid, axis)
+
+    if length(grid_slice) < 2
+        throw(ErrorException(
+            "Grid slice contains fewer than two momentum points."
+        ))
     end
 
-    num_layers = momentum_grid.num_layers
+    k_first = first(grid_slice)[3]
+    k_last = last(grid_slice)[3]
 
-    # grid_index specifies which of 3 directions the slice goes along
-    ik_slice_1 = [
-        (4 + grid_index + 3 * layer_length * (layer_length - 1),)
-        for layer_length in 1:num_layers
-    ]
-    ik_slice_2 = [
-        (1 + grid_index + 3 * layer_length * (layer_length - 1),)
-        for layer_length in 1:num_layers
-    ]
-    ik_slice = [
-        reverse(ik_slice_1)...,
-        (1,),
-        ik_slice_2...
-    ]
+    slice_direction = normalize(k_last - k_first)
 
     horiz_axis_vals = [
-        point_num * momentum_grid.k_spacing
-        for point_num in -num_layers:num_layers
+        dot(k, slice_direction)
+        for (_, _, k) in grid_slice
     ]
 
-    plot_result = plot_bands_along_slice_aligned(
-        problem, solver_settings, ik_slice;
-        plot_kwargs=plot_kwargs,
-        band_nums=band_nums,
-        band_color_operator=band_color_operator,
-        horiz_axis_vals=horiz_axis_vals
-    )
-        
-    if !haskey(plot_kwargs, :title)
-        title!(plot_result, "Bands along $grid_index slice")
-    end
-    if !haskey(plot_kwargs, :xlabel)
-        xlabel!(plot_result, "ik$grid_index")
+    max_num_bands = maximum(length, energies)
+
+    if band_nums === nothing
+        band_nums = collect(1:max_num_bands)
+    elseif any(b -> !(1 <= b <= max_num_bands), band_nums)
+        throw(ArgumentError(
+            "Requested bands must lie between 1 and $max_num_bands."
+        ))
     end
 
-    return plot_result
+    orb_inds = Tuple(values(iorbs))
+
+    plt = plot()
+
+    for band_num in band_nums
+        E_slice = fill(NaN, length(grid_slice))
+        weight_slice = fill(NaN, length(grid_slice))
+
+        for (i, (_, ik_vals, _)) in enumerate(grid_slice)
+            #
+            # Map this exact FBZ gridpoint to its folded RBZ block and
+            # local folding component.
+            #
+            block, ifold_val = folding_map[ik_vals]
+
+            if band_num > length(energies[block])
+                continue
+            end
+
+            E_slice[i] = real(
+                energies[block][band_num]
+            )
+
+            ifold = folding_indices[block]
+
+            #
+            # Infer the block-local band index from the interacting
+            # wavefunction tensor.
+            #
+            iband = uniqueind(
+                wavefunctions[block],
+                (ifold, orb_inds...)
+            )
+
+            #
+            # Select the interacting eigenstate and then its component
+            # belonging to this particular FBZ momentum.
+            #
+            ψ_component =
+                wavefunctions[block] *
+                onehot(iband => band_num) *
+                onehot(ifold => ifold_val)
+
+            weight_slice[i] = clamp(
+                real(norm(ψ_component)^2),
+                0.0,
+                1.0
+            )
+        end
+
+        valid_points = findall(
+            i ->
+                isfinite(E_slice[i]) &&
+                isfinite(weight_slice[i]),
+            eachindex(E_slice)
+        )
+
+        isempty(valid_points) && continue
+
+        series_kwargs = merge(
+            (
+                label = "Band $band_num",
+                markerstrokewidth = 0,
+            ),
+            plot_kwargs
+        )
+
+        scatter!(
+            plt,
+            horiz_axis_vals[valid_points],
+            E_slice[valid_points];
+            markeralpha = weight_slice[valid_points],
+            series_kwargs...
+        )
+    end
+
+    if !haskey(plot_kwargs, :xlabel)
+        xlabel!(plt, "k∥")
+    end
+
+    if !haskey(plot_kwargs, :ylabel)
+        ylabel!(plt, "Energy")
+    end
+
+    if !haskey(plot_kwargs, :title)
+        title!(plt, "Unfolded bands along $axis")
+    end
+
+    return plt
 end
 
 function plot_bands_along_direction(

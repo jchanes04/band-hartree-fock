@@ -701,7 +701,7 @@ function run_ODA(
     # ΔH/ΔF tensors calculated by ODA rather than recomputed.
     H_tens_cache = nothing
     F_tens_cache = nothing
-    local interaction_cache_valid = false
+    interaction_cache_valid = false
 
     # Reusing the interaction tensors is exactly valid when projection
     # leaves ρ_mixed unchanged.
@@ -722,10 +722,6 @@ function run_ODA(
         # --------------------------------------------------------
 
         if !interaction_cache_valid
-            logging && println(
-                "Computing Hartree tensor..."
-            )
-
             H_tens_cache =
                 compute_hartree_tensor(
                     problem,
@@ -738,7 +734,7 @@ function run_ODA(
                     ρ_old
                 )
 
-            local interaction_cache_valid = true
+            interaction_cache_valid = true
         end
 
         H_tens =

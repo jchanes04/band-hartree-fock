@@ -420,6 +420,179 @@ function plot_bands_along_direction_unfolded(
     return plt
 end
 
+function plot_bands_along_grid_slice(
+    problem::HFProblem{D, N, MG, P, HT, MS},
+    solver_settings::SolverSettings,
+    axis::TriangularAxis;
+    unfolded::Bool = false,
+    band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    plot_kwargs::NamedTuple = NamedTuple()
+) where {
+    D, N, N_fold,
+    MG <: TriangularGrid,
+    P <: AbstractInteraction,
+    HT <: HartreeTreatment,
+    MS <: FoldedMomentum{N_fold, D}
+}
+    if unfolded
+        return plot_bands_along_grid_slice_unfolded(
+            problem,
+            solver_settings,
+            axis;
+            band_nums = band_nums,
+            plot_kwargs = plot_kwargs
+        )
+    else
+        return plot_bands_along_grid_slice_reduced(
+            problem,
+            solver_settings,
+            axis;
+            band_nums = band_nums,
+            plot_kwargs = plot_kwargs
+        )
+    end
+end
+
+function plot_bands_along_grid_slice_reduced(
+    problem::HFProblem{D, N, MG, P, HT, MS},
+    solver_settings::SolverSettings,
+    axis::TriangularAxis;
+    band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    plot_kwargs::NamedTuple = NamedTuple()
+) where {
+    D, N, N_fold,
+    MG <: TriangularGrid,
+    P <: AbstractInteraction,
+    HT <: HartreeTreatment,
+    MS <: FoldedMomentum{N_fold, D}
+}
+    @unpack momentum_grid, = problem.settings
+
+    interacting_bands = get_interacting_bands(
+        problem,
+        solver_settings
+    )
+
+    energies = interacting_bands[1]
+
+    reduced_k_points = get_RBZ_points(problem)
+    folding_map, _ = get_folding_maps(problem)
+
+    if length(reduced_k_points) != length(energies)
+        throw(ErrorException(
+            "RBZ point count does not match the number of folded blocks."
+        ))
+    end
+
+    #
+    # Exact FBZ grid slice. get_grid_slice is assumed to return
+    #
+    #     (iblock, ik_vals, k)
+    #
+    # ordered from negative to positive momentum along the axis.
+    #
+    grid_slice = get_grid_slice(momentum_grid, axis)
+
+    if length(grid_slice) < 2
+        throw(ErrorException(
+            "Grid slice contains fewer than two momentum points."
+        ))
+    end
+
+    k_first = first(grid_slice)[3]
+    k_last = last(grid_slice)[3]
+
+    slice_direction = normalize(k_last - k_first)
+
+    #
+    # Keep only points whose actual FBZ momentum is also the chosen RBZ
+    # representative of its folded block.
+    #
+    # This gives the exact portion of the requested grid axis lying in
+    # the RBZ, without any interpolation.
+    #
+    reduced_slice = Tuple{Int, typeof(k_first)}[]
+
+    for (_, ik_vals, k) in grid_slice
+        block, _ = folding_map[ik_vals]
+
+        if isapprox(
+            k,
+            reduced_k_points[block];
+            atol = 1e-10,
+            rtol = 1e-10
+        )
+            push!(reduced_slice, (block, k))
+        end
+    end
+
+    isempty(reduced_slice) &&
+        throw(ErrorException(
+            "No RBZ grid points lie along the requested triangular axis."
+        ))
+
+    horiz_axis_vals = [
+        dot(k, slice_direction)
+        for (_, k) in reduced_slice
+    ]
+
+    max_num_bands = maximum(length, energies)
+
+    if band_nums === nothing
+        band_nums = collect(1:max_num_bands)
+    elseif any(b -> !(1 <= b <= max_num_bands), band_nums)
+        throw(ArgumentError(
+            "Requested bands must lie between 1 and $max_num_bands."
+        ))
+    end
+
+    plt = plot()
+
+    for band_num in band_nums
+        #
+        # Folded blocks are ragged, so a particular band need not exist
+        # at every point of the slice. NaN naturally breaks the plotted
+        # line across such regions.
+        #
+        E_slice = [
+            band_num <= length(energies[block]) ?
+                real(energies[block][band_num]) :
+                NaN
+            for (block, _) in reduced_slice
+        ]
+
+        if all(isnan, E_slice)
+            continue
+        end
+
+        series_kwargs = merge(
+            (label = "Band $band_num",),
+            plot_kwargs
+        )
+
+        plot!(
+            plt,
+            horiz_axis_vals,
+            E_slice;
+            series_kwargs...
+        )
+    end
+
+    if !haskey(plot_kwargs, :xlabel)
+        xlabel!(plt, "k∥")
+    end
+
+    if !haskey(plot_kwargs, :ylabel)
+        ylabel!(plt, "Energy")
+    end
+
+    if !haskey(plot_kwargs, :title)
+        title!(plt, "Reduced bands along $axis")
+    end
+
+    return plt
+end
+
 function plot_bands_along_kaxis(
     problem::HFProblem{D, N, MG, P, HT, MS}, solver_settings::SolverSettings, kaxis::Int;
     unfolded = false,

@@ -16,6 +16,7 @@ import ..OrderParameters
 
 include("interface.jl")
 
+include("helper_defs.jl")
 include("plot_utils.jl")
 include("noninteracting_bands.jl")
 include("interacting_bands.jl")
@@ -36,6 +37,10 @@ export
     plot_berry_curvature,
     plot_simple_berry_curvature,
     plot_bands_along_grid_slice,
-    plot_order_param_trace
+    plot_order_param_trace,
+    TriangularAxisFamily,
+    TriangularAxis,
+    VertexAxis,
+    EdgeAxis
 
 end # module

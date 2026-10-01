@@ -143,52 +143,75 @@ function plot_bands_along_grid_slice_unfolded(
 end
 
 function plot_bands_along_grid_slice(
-    problem::HFProblem{D, N, MG}, grid_index::Int;
+    problem::HFProblem{D, N, MG},
+    axis::TriangularAxis;
     band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
     band_color_operator::Union{ITensor, Nothing} = nothing,
-    plot_kwargs::NamedTuple=NamedTuple()
+    plot_kwargs::NamedTuple = NamedTuple()
 ) where {D, N, MG <: TriangularGrid}
+    return plot_bands_along_grid_slice_unfolded(
+        problem, axis;
+        band_nums = band_nums,
+        band_color_operator = band_color_operator,
+        plot_kwargs = plot_kwargs
+    )
+end
+
+function plot_bands_along_grid_slice_unfolded(
+    problem::HFProblem{D, N, MG, P, HT, MS},
+    axis::TriangularAxis;
+    band_nums::Union{AbstractVector{Int}, Nothing} = nothing,
+    band_color_operator::Union{ITensor, Nothing} = nothing,
+    plot_kwargs::NamedTuple = NamedTuple()
+) where {
+    D, N, N_fold,
+    MG <: TriangularGrid, P <: AbstractInteraction,
+    HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}
+}
     @unpack momentum_grid, = problem.settings
 
-    if grid_index <= 0 || grid_index > 3
-        throw(ErrorException("Invalid grid index $grid_index, valid values are 1, 2, 3"))
+    grid_slice = get_grid_slice(momentum_grid, axis)
+
+    ik_slice = [
+        ik_vals
+        for (_, ik_vals, _) in grid_slice
+    ]
+
+    if length(grid_slice) < 2
+        throw(ErrorException(
+            "Cannot determine a slice direction from fewer than two grid points."
+        ))
     end
 
-    num_layers = momentum_grid.num_layers
+    k_first = first(grid_slice)[3]
+    k_last = last(grid_slice)[3]
 
-    # grid_index specifies which of 3 directions the slice goes along
-    ik_slice_1 = [
-        (4 + grid_index + 3 * layer_length * (layer_length - 1),)
-        for layer_length in 1:num_layers
-    ]
-    ik_slice_2 = [
-        (1 + grid_index + 3 * layer_length * (layer_length - 1),)
-        for layer_length in 1:num_layers
-    ]
-    ik_slice = [
-        reverse(ik_slice_1)...,
-        (1,),
-        ik_slice_2...
-    ]
+    slice_direction = k_last - k_first
+    slice_direction_normalized /= norm(slice_direction)
 
+    #
+    # Signed physical displacement along the requested axis.
+    #
     horiz_axis_vals = [
-        point_num * momentum_grid.k_spacing
-        for point_num in -num_layers:num_layers
+        dot(k, slice_direction_normalized)
+        for (_, _, k) in grid_slice
     ]
 
     plot_result = plot_bands_along_slice_aligned(
-        problem, ik_slice;
-        plot_kwargs=plot_kwargs,
-        band_nums=band_nums,
-        horiz_axis_vals=horiz_axis_vals,
-        band_color_operator=band_color_operator
+        problem,
+        ik_slice;
+        plot_kwargs = plot_kwargs,
+        band_nums = band_nums,
+        horiz_axis_vals = horiz_axis_vals,
+        band_color_operator = band_color_operator
     )
 
     if !haskey(plot_kwargs, :title)
-        title!(plot_result, "Bands along $grid_index slice")
+        title!(plot_result, "Bands along $axis")
     end
+
     if !haskey(plot_kwargs, :xlabel)
-        xlabel!(plot_result, "ik$grid_index")
+        xlabel!(plot_result, "k∥")
     end
 
     return plot_result
