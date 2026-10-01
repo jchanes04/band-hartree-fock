@@ -30,6 +30,7 @@ export construct_scalar_order_parameter,
     OrderParameterList,
     find_op_by_key,
     find_op_trace,
-    FoldedOperatorOrderParameter
+    FoldedOperatorOrderParameter,
+    FoldingCoherenceOrderParameter
 
 end # module
