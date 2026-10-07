@@ -155,6 +155,8 @@ mutable struct HFCache{D, N, N_fold, TensType <: AbstractFullTensor}
         Tuple{Vector{Vector{Float64}}, Vector{ITensor}}
     }
     interacting_result::Dict{Symbol, HFResult{TensType}}
+    prepared_reference::Union{TensType, Nothing}
+    reference_self_energy::Union{TensType, Nothing}
 end
 
 abstract type AbstractInteraction end
@@ -236,6 +238,11 @@ Specifications for a physical Hartree-Fock problem, created by the user
     so a correct choice can significantly speed up computation or, in some cases,
     be critical for computing a physically-meaningful solution.
 - `settings::ProblemSettings`: Settings for the specific problem instance
+- `reference_density`: Optional fixed physical density whose Hartree and exchange
+  self-energies are subtracted. Defaults to `nothing`, preserving the original
+  behavior. The constructor copies and validates it; build a new problem to change
+  the reference. A uniform `FullTensor` reference can also be used with folded
+  momentum. Initial states, filling constraints, and results remain full densities.
 """
 struct HFProblem{
     D,
@@ -252,6 +259,7 @@ struct HFProblem{
     hartree_treatment::HT
     momentum_structure::MS
     settings::PS
+    reference_density::Union{AbstractFullTensor, Nothing}
     cache::C
 end
 
@@ -260,7 +268,8 @@ function HFProblem(;
     interaction::P,
     hartree_treatment::HT,
     momentum_structure::MS,
-    settings::ProblemSettings
+    settings::ProblemSettings,
+    reference_density::Union{AbstractFullTensor, Nothing} = nothing
 ) where {P, HT, MS}
     D  = typeof(settings).parameters[1]
     N  = typeof(settings).parameters[2]
@@ -285,15 +294,22 @@ function HFProblem(;
                 Tuple{Vector{Vector{Float64}}, Vector{ITensor}}
             }
         }(), # interacting_bands
-        Dict{Symbol, HFResult{TensType}}() # interacting_result
+        Dict{Symbol, HFResult{TensType}}(), # interacting_result
+        nothing, # prepared_reference
+        nothing # reference_self_energy
     )
 
-    HFProblem(
+    problem = HFProblem(
         hamiltonian,
         interaction,
         hartree_treatment,
         momentum_structure,
         settings,
+        deepcopy(reference_density),
         cache
     )
+    if reference_density !== nothing
+        cache.prepared_reference = Utils._prepare_reference_density(problem)
+    end
+    return problem
 end

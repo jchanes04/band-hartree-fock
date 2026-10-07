@@ -11,7 +11,7 @@ function iterate_ρ_tens_scf(
 ) where N
     return _density_from_hamiltonian(
         problem,
-        problem.hamiltonian + hartree - fock;
+        Utils._assemble_mean_field(problem, problem.hamiltonian, hartree, fock);
         filling_frac, μ0, temperature
     )
 end
@@ -22,7 +22,8 @@ function iterate_ρ_tens_scf(
     filling_frac::Union{Nothing, Real} = nothing, μ0::Union{Nothing, Real} = nothing,
     temperature::Union{Nothing,Real,Function} = nothing
 )
-    return _density_from_hamiltonian(problem, H0 + hartree - fock; filling_frac, μ0, temperature)
+    return _density_from_hamiltonian(problem,
+        Utils._assemble_mean_field(problem, H0, hartree, fock); filling_frac, μ0, temperature)
 end
 
 """
@@ -84,7 +85,7 @@ function naive_SCF(
         fock = compute_fock_tensor(problem, ρ; workspace)
         T = counter == 0 ? T0 : _solver_temperature(method.temperature, counter+1)
         new_ρ = _density_from_hamiltonian(
-            problem, H0 + hartree - fock;
+            problem, Utils._assemble_mean_field(problem, H0, hartree, fock);
             filling_frac = method.filling_frac, μ0 = method.μ,
             temperature = T
         )

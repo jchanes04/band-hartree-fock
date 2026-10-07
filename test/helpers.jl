@@ -161,8 +161,9 @@ function reference_energy(
     problem::HFProblem, ρ::BHF.AbstractFullTensor;
     temperature::Real = 0.0, μ::Union{Nothing, Real} = nothing
 )
-    hartree, fock = reference_interactions(problem, ρ)
-    value = trace_product(ρ, bare_hamiltonian(problem)) + 0.5trace_product(ρ, hartree - fock)
+    delta = problem.reference_density === nothing ? ρ : ρ - problem.cache.prepared_reference
+    hartree, fock = reference_interactions(problem, delta)
+    value = trace_product(delta, bare_hamiltonian(problem)) + 0.5trace_product(delta, hartree - fock)
     temperature > 0 && (value += temperature * HF._density_entropy(ρ))
     μ === nothing || (value -= μ * HF._density_trace(ρ))
     return value
@@ -201,7 +202,8 @@ function reference_target(
     filling_frac::Union{Nothing, Real} = 0.5, μ::Union{Nothing, Real} = nothing,
     temperature::Real = 0.12
 )
-    hartree, fock = reference_interactions(problem, ρ)
+    delta = problem.reference_density === nothing ? ρ : ρ - problem.cache.prepared_reference
+    hartree, fock = reference_interactions(problem, delta)
     return HF._density_from_hamiltonian(
         problem, bare_hamiltonian(problem) + hartree - fock;
         filling_frac, μ0 = μ, temperature

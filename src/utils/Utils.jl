@@ -36,6 +36,7 @@ include("interacting_bands.jl")
 include("interaction_construction.jl")
 include("interaction_workspace.jl")
 include("tensor_construction.jl")
+include("reference_density.jl")
 include("initialization.jl")
 include("symmetry.jl")
 include("exporting.jl")
@@ -65,6 +66,7 @@ export get_noninteracting_spectrum_at_k,
     create_C6_projection,
     dag_full_tensor,
     diagonalize_folded_hamiltonian,
+    filled_band_reference,
     fold_full_tensor,
     get_RBZ,
     get_RBZ_points,

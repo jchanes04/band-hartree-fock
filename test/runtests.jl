@@ -11,6 +11,7 @@ include("iteration.jl")
 include("oda.jl")
 include("diis.jl")
 include("scf.jl")
+include("reference_density.jl")
 include("plotting.jl")
 include("plotting_diagnostics.jl")
 

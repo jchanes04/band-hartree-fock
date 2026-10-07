@@ -161,7 +161,7 @@ function get_interacting_bands(
             problem.hamiltonian
         )
 
-        HF_hamiltonian = folded_H0 + H_tens - F_tens
+        HF_hamiltonian = Utils._assemble_mean_field(problem, folded_H0, H_tens, F_tens)
 
         #
         # diagonalize_folded_hamiltonian additionally returns the local
@@ -194,7 +194,8 @@ function get_interacting_bands(
         H_tens = compute_hartree_tensor(problem, ρ)
 		F_tens = compute_fock_tensor(problem, ρ)
 
-        energies, eigenwavefunctions = diagonalize_hamiltonian(problem, problem.hamiltonian + H_tens - F_tens)
+        HF_hamiltonian = Utils._assemble_mean_field(problem, problem.hamiltonian, H_tens, F_tens)
+        energies, eigenwavefunctions = diagonalize_hamiltonian(problem, HF_hamiltonian)
 
         return energies, eigenwavefunctions
     end

@@ -14,7 +14,7 @@ function iterate_ρ_tens_oda(
     filling_frac::Union{Nothing,Real} = nothing, μ0::Union{Nothing,Real} = nothing,
     temperature::Union{Nothing,Real,Function} = nothing
 ) where N
-    HF_hamiltonian = problem.hamiltonian + hartree - fock
+    HF_hamiltonian = Utils._assemble_mean_field(problem, problem.hamiltonian, hartree, fock)
     energies, wavefunctions = diagonalize_hamiltonian(problem, HF_hamiltonian)
     ρ = _oda_density(
         problem, energies, wavefunctions;
@@ -30,7 +30,7 @@ function iterate_ρ_tens_oda(
     filling_frac::Union{Nothing,Real} = nothing, μ0::Union{Nothing,Real} = nothing,
     temperature::Union{Nothing,Real,Function} = nothing
 )
-    HF = H0 + hartree - fock
+    HF = Utils._assemble_mean_field(problem, H0, hartree, fock)
     bands = diagonalize_folded_hamiltonian(problem, HF)
     rho = _oda_density(
         problem, bands.energies, bands.wavefunctions;
@@ -85,7 +85,9 @@ function _finite_temperature_fraction(
 end
 
 # Mix an SCF proposal and return its damping and linear interaction responses.
-# E_grid = sum Tr[(H0+(hartree-fock)/2)*rho]; the 1/2 removes double counting.
+# E_grid = Tr[H0*(rho-rho_ref)] + Tr[(rho-rho_ref)*Sigma[rho-rho_ref]]/2.
+# With no reference this is the original HF functional. The first directional
+# derivative includes the fixed counterterm; dH and dF remain linear responses.
 # Its derivative is H_MF. The common outer grid weight cancels in the line minimum.
 # Multiplying E_grid by get_momentum_weight(grid) gives energy density (continuum)
 # or energy per cell (lattice). HFResult.energies is currently unused.

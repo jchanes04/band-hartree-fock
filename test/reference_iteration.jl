@@ -35,7 +35,8 @@ function reference_iteration(
 
     for iteration in 1:steps
         T = temperature isa Real ? temperature : temperature(iteration)
-        hartree, fock = reference_interactions(problem, ρ)
+        delta = problem.reference_density === nothing ? ρ : ρ - problem.cache.prepared_reference
+        hartree, fock = reference_interactions(problem, delta)
         HF_hamiltonian = H0 + hartree - fock
         new_ρ = HF._density_from_hamiltonian(problem, HF_hamiltonian; filling_frac, μ0 = μ, temperature = T)
         target = projection === identity ? new_ρ : projection(deepcopy(new_ρ))
@@ -43,7 +44,8 @@ function reference_iteration(
 
         if solver == :DIIS
             hamiltonians = [begin
-                hartree, fock = reference_interactions(problem, historical_ρ)
+                delta = problem.reference_density === nothing ? historical_ρ : historical_ρ - problem.cache.prepared_reference
+                hartree, fock = reference_interactions(problem, delta)
                 H0 + hartree - fock
             end for historical_ρ in ρ_history]
             residuals = [begin

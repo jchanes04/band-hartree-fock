@@ -410,7 +410,7 @@ function run_DIIS(
     for ρ_entry in ρ_history
         hartree = compute_hartree_tensor(problem, ρ_entry; workspace)
         fock = compute_fock_tensor(problem, ρ_entry; workspace)
-        hamiltonian = H0 + hartree - fock
+        hamiltonian = Utils._assemble_mean_field(problem, H0, hartree, fock)
         push!(hamiltonians, hamiltonian)
     end
     bands_history = [_diis_bands(problem, hamiltonian) for hamiltonian in hamiltonians]
@@ -461,7 +461,7 @@ function run_DIIS(
             skip_project || _density_entropy(ρ)
             hartree = compute_hartree_tensor(problem, ρ; workspace)
             fock = compute_fock_tensor(problem, ρ; workspace)
-            hamiltonian = H0 + hartree - fock
+            hamiltonian = Utils._assemble_mean_field(problem, H0, hartree, fock)
             # Check the accepted density at this iteration's temperature,
             # including the final allowed update. Cache its SCF proposal.
             bands = _diis_bands(problem, hamiltonian)
