@@ -1,6 +1,32 @@
-using BandHartreeFock
-using Test
+using BandHartreeFock, BandHartreeFock.Utils, BandHartreeFock.HartreeFock
+using Test, LinearAlgebra, ITensors, StaticArrays, Random
 
-@testset "BandHartreeFock.jl" begin
-    # Write your tests here.
+Random.seed!(712)
+
+include("helpers.jl")
+include("reference_iteration.jl")
+include("tensor_kernels.jl")
+include("iteration.jl")
+include("oda.jl")
+include("diis.jl")
+include("scf.jl")
+
+if "--benchmark" in ARGS || "--general-benchmark" in ARGS
+    include(joinpath(@__DIR__, "..", "scripts", "performance", "general_benchmark.jl"))
+    GeneralBenchmark.run()
+end
+
+if "--benchmark" in ARGS || "--oda-benchmark" in ARGS
+    include(joinpath(@__DIR__, "..", "scripts", "performance", "oda_benchmark.jl"))
+    ODABenchmark.run()
+end
+
+if "--benchmark" in ARGS || "--diis-benchmark" in ARGS || "--scf-diis-benchmark" in ARGS
+    include(joinpath(@__DIR__, "..", "scripts", "performance", "diis_benchmark.jl"))
+    DIISBenchmark.run()
+end
+
+if "--benchmark" in ARGS || "--scf-benchmark" in ARGS || "--scf-diis-benchmark" in ARGS
+    include(joinpath(@__DIR__, "..", "scripts", "performance", "scf_benchmark.jl"))
+    SCFBenchmark.run()
 end
