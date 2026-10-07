@@ -10,6 +10,8 @@ include("iteration.jl")
 include("oda.jl")
 include("diis.jl")
 include("scf.jl")
+include("plotting.jl")
+include("plotting_diagnostics.jl")
 
 if "--benchmark" in ARGS || "--general-benchmark" in ARGS
     include(joinpath(@__DIR__, "..", "scripts", "performance", "general_benchmark.jl"))

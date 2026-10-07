@@ -9,9 +9,9 @@ end
 function contour_edge_intersection(
     p1,
     p2,
-    occ1::Float64,
-    occ2::Float64,
-    level::Float64
+    occ1::Real,
+    occ2::Real,
+    level::Real
 )
     t = (level - occ1) / (occ2 - occ1)
 
@@ -26,11 +26,13 @@ function triangle_contour_segment(
     p1,
     p2,
     p3,
-    val1::Float64,
-    val2::Float64,
-    val3::Float64,
-    level::Float64
+    val1::Real,
+    val2::Real,
+    val3::Real,
+    level::Real
 )
+    all(isfinite, (val1, val2, val3, level)) || return nothing
+    val1 == val2 == val3 == level && return nothing
     intersections = Tuple{Float64, Float64}[]
 
     edges = (
@@ -40,6 +42,10 @@ function triangle_contour_segment(
     )
 
     for (pa, pb, va, vb) in edges
+        if va == level
+            point = (Float64(pa[1]), Float64(pa[2]))
+            point in intersections || push!(intersections, point)
+        end
         if (va - level) * (vb - level) < 0
             push!(
                 intersections,
@@ -75,7 +81,15 @@ function connect_contour_segments(
     segments;
     tol = 1e-10,
 )
-    remaining = copy(segments)
+    remaining = ContourSegment[]
+    for segment in segments
+        points_equal(segment.p1, segment.p2, tol) && continue
+        duplicate = any(remaining) do other
+            (points_equal(segment.p1, other.p1, tol) && points_equal(segment.p2, other.p2, tol)) ||
+                (points_equal(segment.p1, other.p2, tol) && points_equal(segment.p2, other.p1, tol))
+        end
+        duplicate || push!(remaining, segment)
+    end
     contours = Vector{Vector{Tuple{Float64, Float64}}}()
 
     while !isempty(remaining)
@@ -88,21 +102,30 @@ function connect_contour_segments(
         ]
 
         while true
-            current = contour[end]
-
             match_index = nothing
             next_point = nothing
+            prepend = false
 
             for (i, candidate) in enumerate(remaining)
 
-                if points_equal(current, candidate.p1, tol)
+                if points_equal(contour[end], candidate.p1, tol)
                     match_index = i
                     next_point = candidate.p2
                     break
 
-                elseif points_equal(current, candidate.p2, tol)
+                elseif points_equal(contour[end], candidate.p2, tol)
                     match_index = i
                     next_point = candidate.p1
+                    break
+                elseif points_equal(contour[1], candidate.p1, tol)
+                    match_index = i
+                    next_point = candidate.p2
+                    prepend = true
+                    break
+                elseif points_equal(contour[1], candidate.p2, tol)
+                    match_index = i
+                    next_point = candidate.p1
+                    prepend = true
                     break
                 end
             end
@@ -112,7 +135,7 @@ function connect_contour_segments(
             end
 
             deleteat!(remaining, match_index)
-            push!(contour, next_point)
+            prepend ? pushfirst!(contour, next_point) : push!(contour, next_point)
 
             if points_equal(contour[end], contour[1], tol)
                 break
@@ -131,6 +154,9 @@ function _direction_slice_geometry(
     offset::Real,
     interpolation_resolution::Int
 )
+    interpolation_resolution >= 2 || throw(ArgumentError(
+        "interpolation_resolution must be at least 2."))
+    isfinite(offset) || throw(ArgumentError("offset must be finite."))
     direction_vals = try
         collect(direction)
     catch
@@ -151,8 +177,8 @@ function _direction_slice_geometry(
     )
 
     direction_norm = norm(direction_vec)
-    if iszero(direction_norm)
-        throw(ArgumentError("`direction` must be nonzero."))
+    if !isfinite(direction_norm) || iszero(direction_norm)
+        throw(ArgumentError("`direction` must be finite and nonzero."))
     end
 
     direction_hat = direction_vec / direction_norm
@@ -166,7 +192,7 @@ function _direction_slice_geometry(
     k_offset = Float64(offset) * offset_hat
 
     hull_vertices = convex_hull(k_points)
-    hull_polygon = VPolygon(hull_vertices)
+    hull_polygon = length(hull_vertices) >= 3 ? VPolygon(hull_vertices) : nothing
 
     hull_s_vals = [
         dot(k - k_offset, direction_hat)
@@ -197,15 +223,7 @@ function get_grid_slice(
     axis::TriangularAxis;
     atol::Real = 1e-10
 )
-    base_angle = if axis.family == VertexAxis
-        0.0
-    elseif axis.family == EdgeAxis
-        π / 6
-    else
-        error("Unknown triangular axis family $(axis.family)")
-    end
-
-    θ = grid.offset_angle + base_angle + (axis.axis - 1) * π / 3
+    θ = get_axis_angle(grid, axis)
 
     e_parallel = SVector(cos(θ), sin(θ))
     e_perp = SVector(-sin(θ), cos(θ))
