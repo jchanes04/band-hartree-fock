@@ -4,11 +4,11 @@ using ..BandHartreeFock
 function wrap_to_BZ(k::SVector{D, Float64}, momentum_domain::LatticeBZ{D}) where D
     reciprocal_basis = momentum_domain.reciprocal_basis
 
-    G_mat = hcat(map(collect, reciprocal_basis)...)
+    reciprocal_matrix = hcat(map(collect, reciprocal_basis)...)
 
-    coeffs = G_mat \ collect(k)
-    coeffs_wrapped = coeffs .- round.(coeffs)
-    return SVector((G_mat * coeffs_wrapped)...)
+    reciprocal_coords = reciprocal_matrix \ collect(k)
+    wrapped_coords = reciprocal_coords .- round.(reciprocal_coords)
+    return SVector((reciprocal_matrix * wrapped_coords)...)
 end
 
 function wrap_to_BZ(k::SVector{D, Float64}, momentum_domain::ContinuumDomain{D}) where D
@@ -66,7 +66,7 @@ function compute_RBZ_unfolding(
         () => ()
     )
 
-    return MomentumFolding(
+    folding_fields = (;
         folding_map = folding_map,
         unfolding_map = unfolding_map,
         RBZ_points = RBZ_points,
@@ -75,14 +75,15 @@ function compute_RBZ_unfolding(
         folding_indices = folding_indices,
         canonical_mappings = canonical_mappings
     )
+    interaction_fields = _interaction_geometry(folding_fields, momentum_grid, problem.momentum_structure)
+    return MomentumFolding(;folding_fields..., interaction_fields...)
 end
 
 function compute_RBZ_unfolding(
     problem::HFProblem{D, N, MG, P, HT, MS}
 ) where {
-    D, N, N_fold,
-    MG <: MomentumGrid{D, N}, P <: AbstractInteraction,
-    HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}
+    D, N, NF, MG, P, HT,
+    MS <: FoldedMomentum{NF, D}
 }
     @unpack momentum_structure = problem
     @unpack momentum_grid = problem.settings
@@ -91,8 +92,15 @@ function compute_RBZ_unfolding(
     truncation_limit = momentum_structure.truncation_limit
     k_tol = momentum_structure.k_tol
 
+    # Function which chooses which point of an k orbit is the rep
+    select_representative = if momentum_structure.select_representative === nothing
+        select_min_norm
+    else
+        momentum_structure.select_representative
+    end
+
     # Type of a Q-lattice offset vector.
-    MType = NTuple{N_fold, Int}
+    FoldOffset = NTuple{NF, Int}
 
     RBZ_points = SVector{D, Float64}[]
     RBZ_coupling_counts = Int[]
@@ -107,14 +115,14 @@ function compute_RBZ_unfolding(
     #
     #     k_red = wrap(k_FBZ + sum_i m_i Q_i).
     folding_m_map =
-        Dict{NTuple{N, Int}, Tuple{Int, MType}}()
+        Dict{NTuple{N, Int}, Tuple{Int, FoldOffset}}()
 
     # Collect the m values actually present at each RBZ point.
-    RBZ_m_sets = Set{MType}[]
+    RBZ_m_sets = Set{FoldOffset}[]
 
     # Identify unique Q-lattice points within the truncation limit
     # and map equivalent Q-lattice vectors to canonical ones.
-    m_combs, canonical_mappings =
+    fold_offsets, canonical_mappings =
         generate_minimal_Q_lattice(
             momentum_grid.domain,
             Q_vectors,
@@ -129,9 +137,9 @@ function compute_RBZ_unfolding(
     # ------------------------------------------------------------------
 
     for (ik_vals, k) in get_momentum_gridpoints(momentum_grid)
-        orbit = Vector{SVector{D, Float64}}(undef, length(m_combs))
+        orbit = Vector{SVector{D, Float64}}(undef, length(fold_offsets))
 
-        for (i, m_vals) in enumerate(m_combs)
+        for (i, m_vals) in enumerate(fold_offsets)
             Q_terms = [
                 m * Q for (m, Q) in zip(m_vals, Q_vectors)
             ]
@@ -152,30 +160,27 @@ function compute_RBZ_unfolding(
         local m_vals
 
         if matching_RBZ_idx === nothing
-            # Choose the minimum-norm member of the orbit as the
-            # representative of this RBZ equivalence class.
-            orbit_norms = map(norm, orbit)
-            _, min_norm_idx = findmin(orbit_norms)
+            selected_idx = select_representative(orbit)
 
-            m_vals = m_combs[min_norm_idx]
-            min_norm_k = orbit[min_norm_idx]
+            m_vals = fold_offsets[selected_idx]
+            representative_k = orbit[selected_idx]
 
-            push!(RBZ_points, min_norm_k)
+            push!(RBZ_points, representative_k)
             push!(RBZ_coupling_counts, 1)
-            push!(RBZ_m_sets, Set{MType}())
+            push!(RBZ_m_sets, Set{FoldOffset}())
 
             matching_RBZ_idx = length(RBZ_points)
         else
             # Find the Q-lattice shift taking this FBZ point to the
             # already-selected RBZ representative.
-            m_comb_idx = findfirst(
+            orbit_match_idx = findfirst(
                 ok -> norm(
                     RBZ_points[matching_RBZ_idx] - ok
                 ) <= k_tol,
                 orbit
             )
 
-            if m_comb_idx === nothing
+            if orbit_match_idx === nothing
                 throw(
                     ErrorException(
                         "Inconsistent equivalence during folding"
@@ -183,14 +188,14 @@ function compute_RBZ_unfolding(
                 )
             end
 
-            m_vals = m_combs[m_comb_idx]
+            m_vals = fold_offsets[orbit_match_idx]
             RBZ_coupling_counts[matching_RBZ_idx] += 1
         end
 
         # Force the representation into the statically-known tuple type.
         m_tuple = ntuple(
             i -> Int(m_vals[i]),
-            N_fold
+            NF
         )
 
         folding_m_map[ik_vals] =
@@ -208,12 +213,12 @@ function compute_RBZ_unfolding(
     # Local fold indices start again at 1 at every RBZ point.
     # ------------------------------------------------------------------
 
-    RBZ_fold_to_m = Vector{Vector{MType}}(
+    RBZ_fold_to_m = Vector{Vector{FoldOffset}}(
         undef,
         length(RBZ_points)
     )
 
-    RBZ_m_to_fold = Vector{Dict{MType, Int}}(
+    RBZ_m_to_fold = Vector{Dict{FoldOffset, Int}}(
         undef,
         length(RBZ_points)
     )
@@ -241,11 +246,9 @@ function compute_RBZ_unfolding(
     # Build the actual FBZ <-> (RBZ, local fold) maps.
     # ------------------------------------------------------------------
 
-    folding_map =
-        Dict{NTuple{N, Int}, Tuple{Int, Int}}()
+    folding_map = Dict{NTuple{N, Int}, Tuple{Int, Int}}()
 
-    unfolding_map =
-        Dict{Tuple{Int, Int}, NTuple{N, Int}}()
+    unfolding_map = Dict{Tuple{Int, Int}, NTuple{N, Int}}()
 
     for (ik_vals, (ikr, m_vals)) in folding_m_map
         ifold = RBZ_m_to_fold[ikr][m_vals]
@@ -257,14 +260,12 @@ function compute_RBZ_unfolding(
         # This should be one-to-one. If it is not, then two FBZ
         # gridpoints have been assigned to the same local fold.
         if haskey(unfolding_map, key)
-            throw(
-                ErrorException(
-                    "Multiple FBZ points map to RBZ point $ikr, " *
-                    "local fold $ifold. Existing point: " *
-                    "$(unfolding_map[key]), new point: $ik_vals, " *
-                    "m = $m_vals"
-                )
-            )
+            throw(ErrorException(
+                "Multiple FBZ points map to RBZ point $ikr, " *
+                "local fold $ifold. Existing point: " *
+                "$(unfolding_map[key]), new point: $ik_vals, " *
+                "m = $m_vals"
+            ))
         end
 
         unfolding_map[key] = ik_vals
@@ -312,7 +313,7 @@ function compute_RBZ_unfolding(
 
     println("Folding done!")
 
-    return MomentumFolding(
+    folding_fields = (;
         folding_map = folding_map,
         unfolding_map = unfolding_map,
         RBZ_points = RBZ_points,
@@ -321,9 +322,23 @@ function compute_RBZ_unfolding(
         folding_indices = folding_indices,
         canonical_mappings = canonical_mappings
     )
+    interaction_fields = _interaction_geometry(folding_fields, momentum_grid, problem.momentum_structure)
+    return MomentumFolding(;folding_fields..., interaction_fields...)
 end
 
-# Identify set of unique Q lattice points modulo BZ
+function select_min_norm(orbit::SVector{D, Float64}) where D
+    # Choose the minimum-norm member of the orbit as the
+    # representative of this RBZ equivalence class.
+    orbit_norms = map(norm, orbit)
+    _, min_norm_idx = findmin(orbit_norms)
+
+    return min_norm_idx
+end
+
+# Choose the orbit representative with the smallest momentum norm.
+select_min_norm(orbit::AbstractVector{<:SVector}) = argmin(norm.(orbit))
+
+# Identify unique Q-lattice points modulo the Brillouin zone.
 function generate_minimal_Q_lattice(
     momentum_domain::MomentumDomain,
     Q_vectors::Tuple{Vararg{SVector{D, Float64}}},
@@ -366,9 +381,9 @@ function generate_minimal_Q_lattice(
         for (idx, (k_old_wrapped, _, _)) in enumerate(representatives)
 
             # Compute torus difference
-            diff = wrap_to_BZ(kQ_wrapped - k_old_wrapped, momentum_domain)
+            periodic_difference = wrap_to_BZ(kQ_wrapped - k_old_wrapped, momentum_domain)
 
-            if norm(diff) < tol
+            if norm(periodic_difference) < tol
                 found_duplicate = true
                 duplicate_index = idx
                 break
@@ -400,49 +415,49 @@ function generate_minimal_Q_lattice(
     end
 
     # Extract only m combinations
-    m_combs = map(x -> x[3], representatives)
+    fold_offsets = map(x -> x[3], representatives)
 
-    return m_combs, canonical_mappings
+    return fold_offsets, canonical_mappings
 end
 
 function get_RBZ_points(problem::HFProblem)
-    momentum_folding = memoize_field!(problem.cache, :momentum_folding) do 
+    folding = memoize_field!(problem.cache, :momentum_folding) do
         momentum_folding = compute_RBZ_unfolding(problem)
         return momentum_folding
     end
-    return momentum_folding.RBZ_points
+    return folding.RBZ_points
 end
 
 function get_folding_maps(problem::HFProblem)
-    momentum_folding = memoize_field!(problem.cache, :momentum_folding) do 
+    folding = memoize_field!(problem.cache, :momentum_folding) do
         momentum_folding = compute_RBZ_unfolding(problem)
         return momentum_folding
     end
-    return momentum_folding.folding_map, momentum_folding.unfolding_map
+    return folding.folding_map, folding.unfolding_map
 end
 
 function get_fold_offset_maps(problem::HFProblem)
-    momentum_folding = memoize_field!(problem.cache, :momentum_folding) do 
+    folding = memoize_field!(problem.cache, :momentum_folding) do
         momentum_folding = compute_RBZ_unfolding(problem)
         return momentum_folding
     end
-    return momentum_folding.RBZ_fold_to_m, momentum_folding.RBZ_m_to_fold
+    return folding.RBZ_fold_to_m, folding.RBZ_m_to_fold
 end
 
 function get_folding_indices(problem::HFProblem)
-    momentum_folding = memoize_field!(problem.cache, :momentum_folding) do 
+    folding = memoize_field!(problem.cache, :momentum_folding) do
         momentum_folding = compute_RBZ_unfolding(problem)
         return momentum_folding
     end
-    return momentum_folding.folding_indices
+    return folding.folding_indices
 end
 
 function get_canonical_folding(problem::HFProblem)
-    momentum_folding = memoize_field!(problem.cache, :momentum_folding) do 
+    folding = memoize_field!(problem.cache, :momentum_folding) do
         momentum_folding = compute_RBZ_unfolding(problem)
         return momentum_folding
     end
-    return momentum_folding.canonical_mappings
+    return folding.canonical_mappings
 end
 
 function fold_full_tensor(
@@ -494,6 +509,7 @@ function fold_full_tensor(
     )
 end
 
+# Find the source fold satisfying momentum conservation, including periodic wrapping.
 function get_momentum_conserving_fold(
     problem::HFProblem{D, N, MG, P, HT, MS},
     Δm13::NTuple{N_fold, Int}, ikr_src::Int, α2::Int
@@ -502,8 +518,17 @@ function get_momentum_conserving_fold(
     MG <: MomentumGrid{D, N}, P <: Union{CentralInteraction, MomentumConservingInteraction},
     HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}
 }
-    RBZ_fold_to_m, RBZ_m_to_fold = get_fold_offset_maps(problem)
-    canonical_mappings = get_canonical_folding(problem)
+    get_folding_indices(problem)
+    return _get_momentum_conserving_fold(problem.cache.momentum_folding,
+        problem.settings.momentum_grid.domain,problem.momentum_structure,Δm13,ikr_src,α2)
+end
+
+# Resolve a conserved source fold directly from geometry without accessing a problem cache.
+function _get_momentum_conserving_fold(folding::Union{MomentumFolding,NamedTuple},
+    domain::MomentumDomain,structure::FoldedMomentum{N_fold},
+    Δm13::NTuple{N_fold,Int},ikr_src::Int,α2::Int) where N_fold
+    RBZ_fold_to_m, RBZ_m_to_fold = folding.RBZ_fold_to_m, folding.RBZ_m_to_fold
+    canonical_mappings = folding.canonical_mappings
 
     m2 = RBZ_fold_to_m[ikr_src][α2]
 
@@ -517,9 +542,94 @@ function get_momentum_conserving_fold(
     end
 
     m4 = get(canonical_mappings, m4_raw, nothing)
-    if m4 === nothing
-        return nothing
+    if m4 !== nothing
+        α4 = get(m_to_fold,m4,nothing)
+        α4 === nothing || return α4
     end
+    # Sums of retained offsets can lie outside the truncation range used to
+    # build canonical_mappings. On a lattice BZ they can still be equivalent
+    # to a physically present fold (e.g. a three-fold orbit with m4_raw=3).
+    domain isa LatticeBZ || return nothing
+    Qs = structure.Qs
+    displacement = mapreduce(i -> m4_raw[i]*Qs[i],+,1:N_fold)
+    for (a,m) in enumerate(RBZ_fold_to_m[ikr_src])
+        candidate = mapreduce(i -> m[i]*Qs[i],+,1:N_fold)
+        norm(wrap_to_BZ(displacement-candidate,domain)) <= structure.k_tol && return a
+    end
+    return nothing
+end
 
-    return get(m_to_fold, m4, nothing)
+# Compute physical momentum indices and the single zero-transfer channel for uniform folding.
+function _interaction_geometry(folding::NamedTuple, grid::MomentumGrid, ::UniformMomentum)
+    grid_linear_indices = Dict(
+        ik_vals => momentum_idx
+        for (momentum_idx, (ik_vals, _)) in enumerate(get_momentum_gridpoints(grid))
+    )
+    RBZ_momentum_indices = [
+        [grid_linear_indices[folding.unfolding_map[(kr_idx, 1)]]]
+        for kr_idx in eachindex(folding.folding_indices)
+    ]
+    output_channels = [
+        ones(Int, 1, 1)
+        for _ in eachindex(folding.folding_indices)
+    ]
+    sources = [
+        [(RBZ_momentum_indices[kr_idx][1], kr_idx, 1, 1)
+        for kr_idx in eachindex(folding.folding_indices)]
+    ]
+    return (;RBZ_momentum_indices, output_channels, sources)
+end
+
+# Compute transfer-channel scatter and gather fields without modifying the folding input.
+function _interaction_geometry(
+    folding::NamedTuple, grid::MomentumGrid,
+    structure::FoldedMomentum{NF}
+) where NF
+    folding_indices = folding.folding_indices
+    grid_linear_indices = Dict(
+        ik_vals => momentum_idx
+        for (momentum_idx, (ik_vals, _)) in enumerate(get_momentum_gridpoints(grid))
+    )
+    RBZ_momentum_indices = [
+        [
+            grid_linear_indices[folding.unfolding_map[(kr_idx, fold_idx)]]
+            for fold_idx in 1:dim(ifold)
+        ] for (kr_idx, ifold) in enumerate(folding_indices)
+    ]
+
+    channel_ids = Dict{NTuple{NF, Int}, Int}()
+    output_channels = [
+        Matrix{Int}(undef, dim(ifold), dim(ifold))
+        for ifold in folding_indices
+    ]
+    for kr_idx in eachindex(folding_indices),
+        fold_row in 1:dim(folding_indices[kr_idx]),
+        fold_col in 1:dim(folding_indices[kr_idx])
+
+        offsets = folding.RBZ_fold_to_m[kr_idx]
+        offset_diff = ntuple(q_idx -> offsets[fold_row][q_idx] - offsets[fold_col][q_idx], NF)
+        output_channels[kr_idx][fold_row, fold_col] = get!(channel_ids, offset_diff, length(channel_ids)+1)
+    end
+    sources = [NTuple{4, Int}[] for _ in 1:length(channel_ids)]
+    for (offset_diff, channel_idx) in channel_ids, kr_idx in eachindex(folding_indices), source_fold_col in 1:dim(folding_indices[kr_idx])
+        source_fold_row = _get_momentum_conserving_fold(
+            folding,
+            grid.domain,
+            structure,
+            offset_diff,
+            kr_idx,
+            source_fold_col
+        )
+        source_fold_row === nothing && continue
+        push!(
+            sources[channel_idx],
+            (
+                RBZ_momentum_indices[kr_idx][source_fold_row],
+                kr_idx,
+                source_fold_row,
+                source_fold_col
+            )
+        )
+    end
+    return (;RBZ_momentum_indices, output_channels, sources)
 end

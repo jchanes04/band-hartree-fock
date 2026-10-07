@@ -1,175 +1,40 @@
-using ITensors, Parameters, Distances
+using ITensors, Parameters, LinearAlgebra
 using ..BandHartreeFock
 using .Utils
 using .OrderParameters
 
+# Propose the thermal density of the uniform mean-field Hamiltonian.
 function iterate_ρ_tens_scf(
-    folded_H0::FullFoldedTensor,
-    hartree_tens::FullFoldedTensor,
-    fock_tens::FullFoldedTensor,
-    problem::HFProblem{D, N, MG, P, HT, MS};
-    filling_frac::Union{Real, Nothing} = nothing,
-    μ0::Union{Real, Nothing} = nothing,
-    temperature::Union{Real, Nothing} = nothing
-) where {
-    D, N, N_fold,
-    MG <: MomentumGrid{D, N}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}
-}
-    T = temperature === nothing ? 0.001 : Float64(temperature)
-
-    # ------------------------------------------------------------
-    # Construct the HF Hamiltonian blockwise.
-    #
-    # All three tensors have one ITensor per RBZ point, and each
-    # block already has the correct local folding dimension.
-    # ------------------------------------------------------------
-
-    HF_hamiltonian = folded_H0 + hartree_tens - fock_tens
-
-    # ------------------------------------------------------------
-    # Diagonalize each RBZ block.
-    #
-    # eigensystem.energies[ikr]      :: Vector{Float64}
-    # eigensystem.wavefunctions[ikr] :: ITensor
-    # eigensystem.band_indices[ikr]  :: Index
-    # ------------------------------------------------------------
-
-    eigensystem = diagonalize_folded_hamiltonian(
+    hartree::FullTensor{N}, fock::FullTensor{N}, problem::HFProblem;
+    filling_frac::Union{Nothing, Real} = nothing, μ0::Union{Nothing, Real} = nothing,
+    temperature::Union{Nothing,Real,Function} = nothing
+) where N
+    return _density_from_hamiltonian(
         problem,
-        HF_hamiltonian
+        problem.hamiltonian + hartree - fock;
+        filling_frac, μ0, temperature
     )
-
-    # ------------------------------------------------------------
-    # Determine chemical potential.
-    #
-    # Every entry in eigensystem.energies is now a valid physical
-    # state. There are no padded/unphysical folds to remove.
-    # ------------------------------------------------------------
-
-    if filling_frac === nothing
-        μ0 === nothing && throw(
-            ArgumentError(
-                "μ0 must be supplied when filling_frac is nothing."
-            )
-        )
-
-        μ = Float64(μ0)
-
-    else
-        0 <= filling_frac <= 1 || throw(
-            ArgumentError(
-                "filling_frac must lie between 0 and 1."
-            )
-        )
-
-        # This is exactly
-        #
-        #     (# original FBZ gridpoints) × (# orbital states)
-        #
-        # provided the folding map is complete. Computing it directly
-        # from the ragged spectrum keeps this routine independent of
-        # the details of the momentum grid representation.
-        num_states = sum(length, eigensystem.energies)
-
-        num_filled_states = filling_frac * num_states
-
-        μ = find_μ(
-            eigensystem.energies,
-            num_filled_states;
-            T = T
-        )
-    end
-
-    # ------------------------------------------------------------
-    # Fermi occupations remain ragged in exactly the same way as
-    # the eigenvalue spectrum.
-    # ------------------------------------------------------------
-
-    occupations = [
-        [
-            n_F(E, μ, T)
-            for E in energies_k
-        ]
-        for energies_k in eigensystem.energies
-    ]
-
-    # ------------------------------------------------------------
-    # Construct
-    #
-    #     ρ(k_r) = U(k_r) f(k_r) U(k_r)†
-    #
-    # independently in every RBZ block.
-    # ------------------------------------------------------------
-
-    ρ_tens = construct_density_matrix_tensor(
-        problem,
-        eigensystem.wavefunctions,
-        occupations
-    )
-
-    return ρ_tens
 end
 
+# Propose the thermal density of the folded mean-field Hamiltonian.
 function iterate_ρ_tens_scf(
-    hartree_tens::FullTensor{N}, fock_tens::FullTensor{N}, problem::HFProblem{D, N, MG, P, HT, MS};
-    filling_frac::Union{Real, Nothing} = nothing, μ0::Union{Real, Nothing} = nothing,
-    temperature::Union{Real, Nothing} = nothing
-) where {
-    D, N,
-    MG <: MomentumGrid{D}, P <: AbstractInteraction,
-    HT <: HartreeTreatment, MS <: UniformMomentum
-}
-    @unpack momentum_grid, iorbs = problem.settings
-
-    energies, eigenwavefunctions = diagonalize_hamiltonian(problem, problem.hamiltonian + hartree_tens - fock_tens)
-
-    if temperature === nothing
-        T = 0.001
-    else
-        T = temperature
-    end
-
-    # If filling_frac is nothing, then chemical potential was fixed by the parent caller
-    if filling_frac === nothing
-        μ = μ0
-    else
-        states_per_k = prod(dim, values(iorbs))
-        num_gridpoints = get_num_gridpoints(momentum_grid)
-        num_filled_states = filling_frac * num_gridpoints * states_per_k
-        μ = find_μ(energies, num_filled_states; T=T)
-    end
-
-    mixings = map(Ek -> map(E -> n_F(E, μ, T), Ek), energies)
-
-    ρ_tens = construct_density_matrix_tensor(problem, eigenwavefunctions, mixings)
-
-    return ρ_tens
+    H0::FullFoldedTensor, hartree::FullFoldedTensor, fock::FullFoldedTensor, problem::HFProblem;
+    filling_frac::Union{Nothing, Real} = nothing, μ0::Union{Nothing, Real} = nothing,
+    temperature::Union{Nothing,Real,Function} = nothing
+)
+    return _density_from_hamiltonian(problem, H0 + hartree - fock; filling_frac, μ0, temperature)
 end
 
 """
-Settings for an instance of a solver using the naive self-consistent Fock method
+    NaiveSCF(; ρ0=nothing, filling_frac=nothing, μ=nothing, ...)
 
-This struct has been defined to use keyword arguments in the constructor.
-
-# Fields
-- `ρ0::Union{FullTensor, FullFoldedTensor}`: (Optional) Initial density matrix to start iteration.
-    If omitted, then the noninteracting ground state is used.
-- `filling_frac::Real`: The fraction of total electron states that are occupied.
-    Exactly one of `filling_frac`, `μ` should be specified.
-- `μ::Real`: The chemical potential that the system is held at.
-    Exactly one of `filling_frac`, `μ` should be specified.
-- `termwise_tol::Real`: (Optional) If the error in Frobenius norm between iterations
-    per ``k``-space point drops below this value, then computation exits early.
-    Defaults to `1e-9`.
-- `max_iter::Int64`: (Optional) Maximum number of iterations to run before returning.
-    Defaults to `60``.
-- `mix_frac::Real`: (Optional) The linear mixing coefficient used to mix together the
-    old `ρ_old` and the diagonalized `ρ_HF` to obtain `ρ_new` at each iteration. A value
-    of `0.0` is the same as `ρ_new = ρ_old` and a value of `1.0` is the same as `ρ_new = ρ_HF`.
-    Defaults to `0.1`.
-
-# `ρ0` Indices
-`ρ0` must have full/full-folded indices. A folded-momentum problem will accept a `ρ0` with full indices and convert it into a tensor with full-folded indices which is diagonal in the folding index (no mixing between momentum gridpoints).
+Linear density mixing with exactly one of `filling_frac` or `μ` specified.
+An omitted `ρ0` uses the noninteracting thermal density; folded problems also
+accept momentum-diagonal `FullTensor` initial states. `mix_frac` (default 0.1)
+lies in [0,1]. `temperature` is positive or an iteration-dependent function.
+`termwise_tol` bounds the RMS unmixed, projected SCF residual, as in ODA;
+small mixing fractions cannot falsely declare convergence. Negative tolerances
+disable early termination. `projection` defaults to `identity`.
 """
 @with_kw struct NaiveSCF{ProjFunc <: Function} <: HFMethod
     ρ0::Union{FullTensor, FullFoldedTensor, Nothing} = nothing
@@ -179,527 +44,63 @@ This struct has been defined to use keyword arguments in the constructor.
     max_iter::Int64 = 60
     mix_frac::Float64 = 0.1
     temperature::Union{Real, Nothing, Function} = nothing
-    projection::ProjFunc = x -> x
+    projection::ProjFunc = identity
 end
 
+# Run uniform or folded SCF with one reusable interaction workspace and linear mixing.
 function naive_SCF(
-    problem::HFProblem{D, N, MG, P, HT, MS}, method::NaiveSCF;
+    problem::HFProblem, method::NaiveSCF;
     store_ρs::Union{Bool, Int} = false,
     store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
     logging::Bool = true
-) where {
-    D, N,
-    MG <: MomentumGrid{D}, P <: AbstractInteraction,
-    HT <: HartreeTreatment, MS <: UniformMomentum
-}
-    @unpack ρ0,
-        filling_frac,
-        μ,
-        termwise_tol,
-        max_iter,
-        mix_frac,
-        temperature,
-        projection = method
-    @unpack momentum_grid, iorbs = problem.settings
-
-    # Enforce that exactly one of filling_frac or μ is specified
-    if (filling_frac === nothing) == (μ === nothing)
-        throw(ArgumentError("You must specify exactly one of `filling_frac` or `μ`."))
-    end
-
-    if ρ0 === nothing
-        if logging
-            println("Finding ground state ρ...")
-        end
-        energies, wv = get_noninteracting_bands(problem)
-
-        T = if temperature === nothing
-            0.001
-        elseif temperature isa Real
-            temperature
-        else
-            temperature(1)
-        end
-
-        if μ === nothing
-            states_per_k = prod(dim, values(iorbs))
-            num_gridpoints = get_num_gridpoints(momentum_grid)
-            num_filled_states = filling_frac * num_gridpoints * states_per_k
-            μ = find_μ(energies, num_filled_states; T=T)
-        end
-
-        mixings = map(Ek -> map(E -> n_F(E, μ, T), Ek), energies)
-        if logging
-            println("Mixings found, constructing initial ρ...")
-        end
-        ρ0 = construct_density_matrix_tensor(problem, wv, mixings)
-        if logging
-            println("Initial ρ constructed!")
-        end
-    end
-
-    save_ρ_points = nothing
-    if store_ρs === true
-        save_ρs = true
-        ρ_trace = Vector{Union{FullTensor{N}, Nothing}}(nothing, max_iter + 1)
-    elseif store_ρs !== false && store_ρs !== 0
-        save_ρs = true
-        save_ρ_points = round.(Int, LinRange(1, max_iter, store_ρs))
-        ρ_trace = Vector{Union{FullTensor{N}, Nothing}}(nothing, store_ρs)
-    else
-        save_ρs = false
-        ρ_trace = nothing
-    end
-
-    save_order_param_points = nothing
-    if store_order_params === nothing
-        order_param_vals = nothing
-        order_param_vec = nothing
-        save_order_params = false
-    elseif store_order_params isa Tuple
-        save_order_params = true
-        save_order_param_points = round.(Int, LinRange(1, max_iter, store_order_params[2]))
-        order_param_vals = Array{Union{ComplexF64, Nothing}}(nothing, (length(store_order_params[1]), store_order_params[2]))
-        order_param_vec = collect(store_order_params[1])
-    else
-        save_order_params = true
-        save_order_param_points = nothing
-        order_param_vals = Array{Union{ComplexF64, Nothing}}(nothing, (length(store_order_params), max_iter + 1))
-        order_param_vec = collect(store_order_params)
-    end
-
-    if save_ρs
-        ρ_trace[1] = ρ0
-    end
-
-    if save_order_params
-        order_param_vals[:, 1] = map(op -> op(problem, ρ0), order_param_vec)
-    end
-
-    ρ = ρ0
-    N_entries = sum(T -> prod(dim, inds(T)), ρ.tensors)
-	counter = 0
-    termwise_error_list = Vector{Union{Float64, Nothing}}(nothing, max_iter)
-    error = Inf
-	while error > termwise_tol * N_entries
-        H_tens = compute_hartree_tensor(problem, ρ)
-		F_tens = compute_fock_tensor(problem, ρ)
-        ρ_old = ρ
-        
-        if temperature === nothing
-            T = 0.001
-        elseif temperature isa Real
-            T = temperature
-        else
-            T = temperature(counter + 1)
-        end
-
-        ρ_new = iterate_ρ_tens_scf(
-            H_tens, F_tens, problem;
-            filling_frac = filling_frac, μ0 = μ,
-            temperature = T
-        )
-        ρ_mixed = mix_frac * ρ_new + (1 - mix_frac) * ρ_old
-        ρ = projection(ρ_mixed)
-
-        counter += 1
-        error = norm(ρ - ρ_old)
-        termwise_error_list[counter] = error / N_entries
-        if save_ρs && save_ρ_points === nothing
-            ρ_trace[counter] = ρ
-        elseif save_ρs && counter in save_ρ_points
-            save_index = findfirst(==(counter), save_ρ_points)
-            ρ_trace[save_index] = ρ
-        end
-
-        if save_order_params && (save_order_param_points === nothing || counter in save_order_param_points)
-            if save_order_param_points === nothing
-                save_index = counter
-            else
-                save_index = findfirst(==(counter), save_order_param_points)
-            end
-
-            order_param_vals[:, save_index] = map(op -> op(problem, ρ), order_param_vec)
-        end
-
-        if logging
-            println("Iteration $counter: ϵ = $error")
-        end
-		if counter == max_iter 
-            break
-        end	
-	end
-
-    if save_ρs
-        first_missing_ρ_index = findfirst(isnothing, ρ_trace)
-        if first_missing_ρ_index !== nothing
-            ρ_trace = ρ_trace[1:first_missing_ρ_index-1]
-        end
-    end
-
-    if save_order_params
-        first_missing_order_param_index = findfirst(isnothing, order_param_vals[1, :])
-        if first_missing_order_param_index !== nothing
-            order_param_vals = order_param_vals[:, 1:first_missing_order_param_index-1]
-        end
-    end
-
-    first_missing_error_index = findfirst(isnothing, termwise_error_list)
-    if first_missing_error_index !== nothing
-        termwise_error_list = termwise_error_list[1:first_missing_error_index-1]
-    end
-
-    result = HFResult(
-        ρ_final = ρ,
-        converged = (counter == max_iter),
-        preloaded = false,
-        n_iter = counter,
-        errors = termwise_error_list,
-        energies = nothing,
-        ρ_trace = ρ_trace,
-        order_param_trace = order_param_vals,
-        order_params = order_param_vec
+)
+    _check_iteration_settings(method)
+    isfinite(method.mix_frac) && 0 <= method.mix_frac <= 1 || throw(ArgumentError("mix_frac must lie between 0 and 1."))
+    
+    T0 = _solver_temperature(method.temperature, 1)
+    H0 = _initial_hamiltonian(problem, problem.momentum_structure)
+    ρ = _initial_density(
+        problem, method.ρ0, H0, T0;
+        filling_frac = method.filling_frac, μ = method.μ
     )
-
-    return result
-end
-
-function naive_SCF(
-    problem::HFProblem{D, N, MG, P, HT, MS},
-    method::NaiveSCF;
-    store_ρs::Union{Bool, Int} = false,
-    store_order_params::Union{
-        OrderParameterList,
-        Tuple{OrderParameterList, Int},
-        Nothing
-    } = nothing,
-    logging::Bool = true
-) where {
-    D, N, N_fold,
-    MG <: MomentumGrid{D, N}, P <: AbstractInteraction, HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}
-}
-    @unpack ρ0,
-        filling_frac,
-        μ,
-        termwise_tol,
-        max_iter,
-        mix_frac,
-        temperature,
-        projection = method
-
-    @unpack momentum_grid, iorbs = problem.settings
-
-    # ------------------------------------------------------------
-    # Exactly one of filling fraction and chemical potential
-    # must specify the filling.
-    # ------------------------------------------------------------
-
-    if (filling_frac === nothing) == (μ === nothing)
-        throw(ArgumentError(
-            "You must specify exactly one of `filling_frac` or `μ`."
-        ))
-    end
-
-    # ------------------------------------------------------------
-    # Temperature schedule
-    # ------------------------------------------------------------
-
-    get_temperature(iter::Int) =
-        temperature === nothing ? 0.001 :
-        temperature isa Real    ? Float64(temperature) :
-                                  Float64(temperature(iter))
-
-    # ------------------------------------------------------------
-    # Fold H0 once.
-    #
-    # fold_full_tensor should now return a FullFoldedTensor with
-    # exactly one ragged block per RBZ point.
-    # ------------------------------------------------------------
-
-    folded_H0 = fold_full_tensor(problem, problem.hamiltonian)
-
-    # ------------------------------------------------------------
-    # Initial density matrix
-    # ------------------------------------------------------------
-
-    if ρ0 === nothing
-        logging && println("Finding ground state ρ...")
-
-        # Use exactly the same ragged eigensystem/density construction
-        # used during the actual SCF iterations.
-        zero_self_energy = FullFoldedTensor(
-            tensors = [
-                ITensor(ComplexF64, inds(H0_k)...)
-                for H0_k in folded_H0.tensors
-            ]
-        )
-
-        T0 = get_temperature(1)
-
-        folded_ρ0 = iterate_ρ_tens_scf(
-            folded_H0, zero_self_energy, zero_self_energy, problem;
-            filling_frac = filling_frac, μ0 = μ,
-            temperature = T0
-        )
-
-        logging && println("Initial ρ constructed!")
-
-    elseif ρ0 isa FullTensor
-        # A translationally invariant/full-BZ density matrix.
-        folded_ρ0 = fold_full_tensor(problem, ρ0)
-
-    elseif ρ0 isa FullFoldedTensor
-        folded_ρ0 = ρ0
-
-    else
-        throw(ArgumentError(
-            "ρ0 must be nothing, FullTensor, FullFoldedTensor, " *
-            "or a legacy full-BZ ITensor."
-        ))
-    end
-
-    # ------------------------------------------------------------
-    # Validate ragged structure once.
-    # ------------------------------------------------------------
-
-    folding_indices = get_folding_indices(problem)
-
-    nkr = length(folding_indices)
-
-    length(folded_ρ0.tensors) == nkr || throw(
-        DimensionMismatch(
-            "Initial density matrix has $(length(folded_ρ0.tensors)) " *
-            "RBZ blocks; expected $nkr."
-        )
+    _density_entropy(ρ) # Validate Hermiticity and occupation bounds.
+    _check_particle_count(problem, ρ, method.filling_frac)
+    history = _iteration_history(
+        problem, ρ, method.max_iter;
+        store_ρs, store_order_params
     )
-
-    # ------------------------------------------------------------
-    # Number of scalar matrix elements.
-    #
-    # This preserves the normalization convention of the old
-    # `error / N_entries` convergence criterion.
-    # ------------------------------------------------------------
-
-    N_entries = sum(
-        T -> prod(dim(i) for i in inds(T)),
-        folded_ρ0.tensors
-    )
-
-    # ------------------------------------------------------------
-    # ρ trace setup
-    #
-    # Iteration 0 denotes the initial density matrix.
-    # ------------------------------------------------------------
-
-    if store_ρs === true
-        save_ρs = true
-        save_ρ_points = nothing
-        ρ_trace = FullFoldedTensor[folded_ρ0]
-
-    elseif store_ρs isa Int && store_ρs > 0
-        save_ρs = true
-
-        save_ρ_points = unique(
-            round.(
-                Int,
-                LinRange(0, max_iter, store_ρs)
-            )
-        )
-
-        ρ_trace = FullFoldedTensor[]
-
-        if 0 in save_ρ_points
-            push!(ρ_trace, folded_ρ0)
-        end
-
-    else
-        save_ρs = false
-        save_ρ_points = nothing
-        ρ_trace = nothing
-    end
-
-    # ------------------------------------------------------------
-    # Order parameter trace setup
-    # ------------------------------------------------------------
-
-    if store_order_params === nothing
-        save_order_params = false
-        save_order_param_points = nothing
-        order_param_vec = nothing
-        order_param_columns = nothing
-
-    elseif store_order_params isa Tuple
-        save_order_params = true
-
-        order_param_vec = collect(store_order_params[1])
-
-        save_order_param_points = unique(round.(
-            Int,
-            LinRange(0, max_iter, store_order_params[2])
-        ))
-
-        order_param_columns = Vector{Vector{ComplexF64}}()
-
-    else
-        save_order_params = true
-        save_order_param_points = nothing
-        order_param_vec = collect(store_order_params)
-
-        order_param_columns = Vector{Vector{ComplexF64}}()
-    end
-
-    # Store iteration-0 order parameters.
-    #
-    # Note that this must use folded_ρ0, not ρ0:
-    # ρ0 may literally be nothing.
-    if save_order_params &&
-       (
-           save_order_param_points === nothing ||
-           0 in save_order_param_points
-       )
-
-        vals = ComplexF64[op(problem, folded_ρ0) for op in order_param_vec]
-
-        push!(order_param_columns, vals)
-    end
-
-    # ------------------------------------------------------------
-    # SCF iteration
-    # ------------------------------------------------------------
-
-    ρ = folded_ρ0
-
+    method.max_iter == 0 && return _iteration_result(ρ, false, 0, Float64[], history)
+    workspace = Utils.interaction_workspace(problem)
+    normalization = sqrt(sum(ρ_block -> prod(dim, inds(ρ_block)), ρ.tensors))
+    projection = method.projection
+    skip_project = projection === identity
+    errors = Float64[]
     counter = 0
-    termwise_error = Inf
+    converged = false
 
-    termwise_error_list = Float64[]
-
-    while counter < max_iter && termwise_error > termwise_tol
-        # --------------------------------------------------------
-        # Self energies
-        # --------------------------------------------------------
-
-        H_tens = compute_hartree_tensor(problem, ρ)
-
-        F_tens = compute_fock_tensor(problem, ρ)
-
-        ρ_old = ρ
-
-        T = get_temperature(counter + 1)
-
-        # --------------------------------------------------------
-        # Solve the one-particle HF Hamiltonian and construct
-        # the new ragged density matrix.
-        # --------------------------------------------------------
-
-        ρ_new = iterate_ρ_tens_scf(
-            folded_H0, H_tens, F_tens, problem;
-            filling_frac = filling_frac, μ0 = μ,
+    logging && println("Running SCF!")
+    while counter < method.max_iter && !converged
+        hartree = compute_hartree_tensor(problem, ρ; workspace)
+        fock = compute_fock_tensor(problem, ρ; workspace)
+        T = counter == 0 ? T0 : _solver_temperature(method.temperature, counter+1)
+        new_ρ = _density_from_hamiltonian(
+            problem, H0 + hartree - fock;
+            filling_frac = method.filling_frac, μ0 = method.μ,
             temperature = T
         )
-
-        # --------------------------------------------------------
-        # Linear mixing, block by block.
-        # --------------------------------------------------------
-
-        ρ_mixed = FullFoldedTensor(
-            tensors = [
-                mix_frac * ρ_new.tensors[ikr] + (1 - mix_frac) * ρ_old.tensors[ikr]
-                for ikr in 1:nkr
-            ]
-        )
-
-        # projection must now accept/return FullFoldedTensor.
-        ρ = projection(ρ_mixed)
-
+        target = skip_project ? new_ρ : projection(deepcopy(new_ρ))
+        error = norm(target - ρ)/normalization
+        converged = error <= method.termwise_tol
+        if !converged
+            mixed_ρ = method.mix_frac == 1 ? new_ρ : method.mix_frac == 0 ? ρ : ρ+method.mix_frac*(new_ρ-ρ)
+            ρ = skip_project ? mixed_ρ : projection(deepcopy(mixed_ρ))
+            _check_particle_count(problem, ρ, method.filling_frac)
+            skip_project || _density_entropy(ρ)
+        end
         counter += 1
-
-        # --------------------------------------------------------
-        # Frobenius norm across the complete ragged density matrix.
-        #
-        # The square of the full norm is the sum of the squared
-        # Frobenius norms of the independent RBZ blocks.
-        # --------------------------------------------------------
-
-        error = norm(ρ - ρ_old)
-
-        termwise_error = error / N_entries
-        push!(termwise_error_list, termwise_error)
-
-        # --------------------------------------------------------
-        # Store density matrices.
-        # --------------------------------------------------------
-
-        if save_ρs &&
-           (
-               save_ρ_points === nothing ||
-               counter in save_ρ_points
-           )
-
-            push!(ρ_trace, ρ)
-        end
-
-        # --------------------------------------------------------
-        # Store order parameters.
-        # --------------------------------------------------------
-
-        if save_order_params &&
-           (
-               save_order_param_points === nothing ||
-               counter in save_order_param_points
-           )
-
-            vals = ComplexF64[
-                op(problem, ρ)
-                for op in order_param_vec
-            ]
-
-            push!(order_param_columns, vals)
-        end
-
-        if logging
-            println(
-                "Iteration $counter: " *
-                "ϵ = $error, " *
-                "ϵ/N = $termwise_error"
-            )
-        end
+        push!(errors, error)
+        _record_iteration!(history, problem, ρ, counter)
+        logging && println("Iteration $counter: SCF RMS residual = $error")
     end
-
-    # ------------------------------------------------------------
-    # Finalize order-parameter matrix.
-    # ------------------------------------------------------------
-
-    if save_order_params
-        if isempty(order_param_columns)
-            order_param_vals = Matrix{ComplexF64}(
-                undef,
-                length(order_param_vec),
-                0
-            )
-        else
-            order_param_vals = reduce(
-                hcat,
-                order_param_columns
-            )
-        end
-    else
-        order_param_vals = nothing
-    end
-
-    # Convergence means the tolerance was reached, not that the
-    # maximum iteration count was reached.
-    converged = termwise_error <= termwise_tol
-
-    return HFResult(
-        ρ_final = ρ,
-        converged = converged,
-        preloaded = false,
-        n_iter = counter,
-        errors = termwise_error_list,
-        energies = nothing,
-        ρ_trace = ρ_trace,
-        order_param_trace = order_param_vals,
-        order_params = order_param_vec
-    )
+    return _iteration_result(ρ, converged, counter, errors, history)
 end

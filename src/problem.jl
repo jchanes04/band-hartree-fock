@@ -91,6 +91,11 @@ ProblemSettings(; iorbs, momentum_grid, params) = ProblemSettings(iorbs, momentu
     RBZ_m_to_fold::Vector{Dict{NTuple{N_fold, Int}, Int}} # [ikr][fold offset tuple] -> ifold
     folding_indices::Vector{Index{Int64}}
     canonical_mappings::Dict{NTuple{N_fold, Int}, NTuple{N_fold, Int}}
+    # Physical momentum indices and transfer channels for folded interactions.
+    RBZ_momentum_indices::Vector{Vector{Int}}
+    output_channels::Vector{Matrix{Int}}
+    # Each source is (physical momentum, RBZ block, fold row, fold column).
+    sources::Vector{Vector{NTuple{4,Int}}}
 end
 
 abstract type AbstractFullTensor{N} end
@@ -204,11 +209,19 @@ A momentum structure that assumes that there is no spontaneous translational sym
 """
 struct UniformMomentum <: MomentumStructure end
 
-@with_kw struct FoldedMomentum{N_fold, D} <: MomentumStructure
+@with_kw struct FoldedMomentum{N_fold, D, FuncType <: Function} <: MomentumStructure
     Qs::NTuple{N_fold, SVector{D, Float64}}
     truncation_limit::Int = 2
     k_tol::Float64 = 1e-12
+    select_representative::Union{FuncType, Nothing} = nothing
 end
+
+# Infer a concrete function parameter even when the optional selector is absent.
+FoldedMomentum(Qs::NTuple{NF,SVector{D,Float64}},limit::Integer,tol::Real,::Nothing) where {NF,D} =
+    FoldedMomentum{NF,D,typeof(identity)}(Qs,limit,tol,nothing)
+# Construct a folded momentum structure with the default tolerance and selector.
+FoldedMomentum(Qs::NTuple{NF,SVector{D,Float64}},limit::Int=2) where {NF,D} =
+    FoldedMomentum(Qs,limit,1e-12,nothing)
 
 """
 Specifications for a physical Hartree-Fock problem, created by the user

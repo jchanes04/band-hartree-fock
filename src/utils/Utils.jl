@@ -3,6 +3,7 @@ module Utils
 using ..BandHartreeFock
 using ..BandHartreeFock: ProblemSettings,
     NoHartree,
+    NoInteraction,
     NeutralizingBackground,
     FullHartree,
     AbstractInteraction,
@@ -15,6 +16,7 @@ using ..BandHartreeFock: ProblemSettings,
     HFProblem,
     FullTensor,
     FullFoldedTensor,
+    AbstractFullTensor,
     CentralInteraction,
     MomentumConservingInteraction,
     ContinuumDomain,
@@ -32,6 +34,7 @@ include("gridding.jl")
 include("noninteracting_bands.jl")
 include("interacting_bands.jl")
 include("interaction_construction.jl")
+include("interaction_workspace.jl")
 include("tensor_construction.jl")
 include("initialization.jl")
 include("symmetry.jl")

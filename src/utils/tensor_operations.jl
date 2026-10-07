@@ -247,11 +247,9 @@ function tr(T::FullFoldedTensor)
     return sum(_tr_operator_block, T.tensors)
 end
 
-function real_inner(
-    A::FullFoldedTensor,
-    B::FullFoldedTensor
-)
-    _check_compatible(A, B)
+# Compute the real blockwise inner product without operator matrix multiplication.
+function real_inner(A::T, B::T) where {T<:AbstractFullTensor}
+    length(A.tensors) == length(B.tensors) || throw(DimensionMismatch("Operator block counts differ."))
 
     result = 0.0
 
@@ -266,4 +264,42 @@ function real_inner(
     end
 
     return result
+end
+
+# Convert an operator block to a complex matrix in the specified row-index order.
+function _operator_matrix(T::ITensor, irows::Tuple{Vararg{Index}})
+    n = prod(dim, irows)
+    return Matrix{ComplexF64}(reshape(
+        Array(T, irows..., prime.(irows)...),
+        n, n
+    ))
+end
+
+# Validate Hermiticity and remove roundoff asymmetry from an operator block.
+function _hermitian_matrix(T::ITensor, irows::Tuple{Vararg{Index}})
+    M = _operator_matrix(T, irows)
+    isapprox(M, M'; atol=1e-12, rtol=1e-10) || throw(ArgumentError("Expected a Hermitian operator block."))
+    # Remove roundoff asymmetry rather than arbitrarily selecting one triangle.
+    return Hermitian((M + M')/2)
+end
+
+# Return sorted energies and indexed eigenvectors for one operator block.
+function _diagonalize_operator_block(
+    T::ITensor, rows::Tuple{Vararg{Index}}, band::Index;
+    ishermitian::Bool = true
+)
+    M = ishermitian ? _hermitian_matrix(T, rows) : _operator_matrix(T, rows)
+    decomposition = eigen(M)
+    energies = real.(decomposition.values)
+    # Hermitian eigenvalues are already sorted; the fallback preserves the
+    # existing public convention without constructing a permutation tensor.
+    permutation = ishermitian ? nothing : sortperm(energies)
+    vectors = permutation === nothing ? decomposition.vectors : decomposition.vectors[:,permutation]
+    permutation === nothing || (energies = energies[permutation])
+    dims = map(dim,rows)
+    U = ITensor(
+        reshape(vectors, dims..., dim(band)),
+        rows..., band
+    )
+    return energies, U
 end

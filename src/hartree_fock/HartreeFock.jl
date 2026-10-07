@@ -21,6 +21,7 @@ include("interface.jl")
 
 include("method.jl")
 include("preload.jl")
+include("iteration.jl")
 include("scf.jl")
 include("ODA.jl")
 include("DIIS.jl")

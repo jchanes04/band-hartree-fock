@@ -45,10 +45,11 @@ function construct_central_interaction(
     )
 end
 
+# Construct a momentum-conserving interaction from a callable Fourier potential.
 function construct_momentum_conserving_interaction(
     ft_potential::F,
-    settings::ProblemSettings
-) where {F}
+    settings::ProblemSettings{D}
+) where {F,D}
     @unpack momentum_grid = settings
 
     interaction_matrix = construct_momentum_interaction_matrix(
@@ -57,7 +58,7 @@ function construct_momentum_conserving_interaction(
         false
     )
 
-    return MomentumConservingInteraction(
+    return MomentumConservingInteraction{D}(
         ft_potential,
         interaction_matrix
     )

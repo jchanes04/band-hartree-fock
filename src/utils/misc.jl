@@ -35,12 +35,16 @@ function find_μ(
 
     num_states = sum(length, energies)
 
-    0 < num_filled_states < num_states || throw(
+    0 <= num_filled_states <= num_states || throw(
         ArgumentError(
-            "At finite temperature, num_filled_states must lie strictly " *
-            "between 0 and $num_states; got $num_filled_states."
+            "num_filled_states must lie between 0 and $num_states; got $num_filled_states."
         )
     )
+
+    # Completely empty/full densities are the limiting finite-temperature
+    # ensembles. Avoid an unbounded root search at the filling endpoints.
+    num_filled_states == 0 && return -Inf
+    num_filled_states == num_states && return Inf
 
     min_E = minimum(minimum, energies)
     max_E = maximum(maximum, energies)

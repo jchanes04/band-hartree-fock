@@ -41,29 +41,29 @@ function compute_noninteracting_state_at_k(problem::HFProblem{D, N}, ik_vals::NT
 end
 
 function get_noninteracting_spectrum_at_k(problem::HFProblem, ik_vals::NTuple{dim, Int}) where dim
-    spectrum = memoize_dict!(problem.cache, :noninteracting_spectrum_at_k, ik_vals) do
+    result = memoize_dict!(problem.cache, :noninteracting_spectrum_at_k, ik_vals) do
         spectrum = compute_noninteracting_spectrum_at_k(problem, ik_vals)
         return spectrum
     end
-    return spectrum
+    return result
 end
 
 function get_noninteracting_state_at_k(problem::HFProblem, ik_vals::NTuple{dim, Int}) where dim
-    state = memoize_dict!(problem.cache, :noninteracting_state_at_k, ik_vals) do
+    result = memoize_dict!(problem.cache, :noninteracting_state_at_k, ik_vals) do
         state = compute_noninteracting_state_at_k(problem, ik_vals)
         return state
     end
-    return state
+    return result
 end
 
+# Diagonalize uniform Hamiltonian blocks with sorted energies and a shared band index.
 function diagonalize_hamiltonian(
     problem::HFProblem{D, N},
-    H::FullTensor{N}
+    H::FullTensor{N}; ishermitian::Bool=true
 ) where {D, N}
     @unpack iorbs = problem.settings
 
     orb_inds = Tuple(values(iorbs))
-    orb_inds_p = map(prime, orb_inds)
 
     nk = length(H.tensors)
 
@@ -75,48 +75,10 @@ function diagonalize_hamiltonian(
 
     # Use the same band index for every momentum block.
     iband = Index(Nband, "band")
-    iband_unsorted = Index(Nband, "band_unsorted")
 
     for ik in eachindex(H.tensors)
-        H_at_k = H.tensors[ik]
-
-        # Diagonalize this momentum block.
-        D_tens, P = eigen(
-            H_at_k,
-            orb_inds,
-            orb_inds_p
-        )
-
-        iband_at_k = commonind(D_tens, P)
-
-        # Extract and sort eigenvalues.
-        E_unsorted = real.(store(D_tens).data)
-        permutation_positions = sortperm(E_unsorted)
-
-        energies[ik] = E_unsorted[permutation_positions]
-
-        # Replace the local band index from eigen() with a common
-        # temporary index, then sort into the global band index.
-        P_unsorted = replaceinds(
-            P,
-            iband_at_k => iband_unsorted
-        )
-
-        permutation_tens = permutation_tensor(
-            iband_unsorted,
-            iband,
-            permutation_positions
-        )
-
-        P_sorted = P_unsorted * permutation_tens
-
-        # Convert the orbital output indices back to the unprimed
-        # orbital indices used by the wavefunction convention.
-        wavefunctions[ik] = swapinds(
-            P_sorted,
-            orb_inds_p,
-            orb_inds
-        )
+        energies[ik],wavefunctions[ik] = _diagonalize_operator_block(
+            H.tensors[ik],orb_inds,iband;ishermitian)
     end
 
     return energies, wavefunctions
