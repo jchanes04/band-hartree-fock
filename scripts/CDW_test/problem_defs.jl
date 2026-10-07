@@ -56,12 +56,10 @@ function construct_hamiltonian(settings::ProblemSettings)
 end
 
 function create_potential_function(settings::ProblemSettings)
-    @unpack momentum_grid, params = settings
+    @unpack params = settings
     @unpack V0, = params
-    momentum_indices = get_momentum_indices(momentum_grid)
-    num_gridpoints = mapreduce(dim, *, momentum_indices)
 
-    return q -> 2 * V0 * cos(q) / num_gridpoints
+    return q -> 2 * V0 * cos(q)
 end
 
 function construct_Δ_tensor(settings::ProblemSettings)

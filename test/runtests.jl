@@ -4,6 +4,7 @@ using Test, LinearAlgebra, ITensors, StaticArrays, Random
 Random.seed!(712)
 
 include("helpers.jl")
+include("interaction_scaling.jl")
 include("reference_iteration.jl")
 include("tensor_kernels.jl")
 include("iteration.jl")

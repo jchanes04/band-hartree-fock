@@ -2,6 +2,7 @@ using StaticArrays
 using ..BandHartreeFock
 using ..BandHartreeFock: MomentumDomain, ContinuumDomain
 
+# Use a triangular mesh for C3 symmetry; square meshes can bias nematic order.
 function construct_parallelogram_grid(
     domain::MD, num_points::NTuple{D, Int};
     k_rads::Union{NTuple{D, Float64}, Nothing} = nothing,
@@ -89,6 +90,7 @@ function rotate_point(k, angle)
     ]
 end
 
+# Hexagonal shells preserve C6/C3; each momentum cell has area sqrt(3)/2*k_spacing^2.
 function construct_triangular_grid(
     domain::MD, num_layers::Int, k_spacing::Float64;
     offset_angle::Real = 0.0

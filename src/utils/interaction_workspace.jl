@@ -69,12 +69,11 @@ function _folded_density_arrays(rho::FullFoldedTensor, w::FoldedRealInteractionW
         for (t,f) in zip(rho.tensors,w.folding.folding_indices)]
 end
 
-# Apply the normalized interaction matrix to packed real and imaginary densities.
-function _multiply_interaction!(w::Union{UniformRealInteractionWorkspace,FoldedRealInteractionWorkspace}, V::AbstractMatrix{<:Real})
+# Apply the momentum integration weight to every packed density entry.
+function _multiply_interaction!(w::Union{UniformRealInteractionWorkspace,FoldedRealInteractionWorkspace}, V::AbstractMatrix{<:Real}, weight::Real)
     # Homogeneous real operands dispatch to BLAS, unlike mixed real/complex
     # products on some Julia/BLAS combinations.
-    scale = inv(size(V,1))
-    mul!(w.result_real,V,w.source_real,scale,0.0)
-    mul!(w.result_imag,V,w.source_imag,scale,0.0)
+    mul!(w.result_real,V,w.source_real,weight,0.0)
+    mul!(w.result_imag,V,w.source_imag,weight,0.0)
     return nothing
 end

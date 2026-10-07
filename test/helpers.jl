@@ -86,17 +86,20 @@ function reference_interactions(problem::HFProblem, ρ::BHF.AbstractFullTensor)
     orbital_size = prod(orbital_dims)
     points = collect(get_momentum_gridpoints(problem.settings.momentum_grid))
     num_momenta = length(points)
+    grid = problem.settings.momentum_grid
+    cell_volume = grid isa BHF.TriangularGrid ? sqrt(3)/2 * grid.k_spacing^2 : abs(det(hcat(grid.grid_basis...)))
+    weight = cell_volume / (grid.domain isa LatticeBZ ? abs(det(hcat(grid.domain.reciprocal_basis...))) : (2pi)^length(first(points)[2]))
     interaction = problem.interaction.values
     hartree_blocks, fock_blocks = ITensor[], ITensor[]
 
     if ρ isa FullTensor
         matrices = [reshape(Array(block, orbitals..., prime.(orbitals)...), orbital_size, orbital_size)
             for block in ρ.tensors]
-        charge = sum(tr, matrices)/num_momenta
+        charge = sum(tr, matrices)*weight
         for momentum_idx in 1:num_momenta
             fock = zeros(ComplexF64, orbital_size, orbital_size)
             for source_idx in 1:num_momenta
-                fock .+= interaction[momentum_idx, source_idx] .* matrices[source_idx] ./ num_momenta
+                fock .+= weight .* interaction[momentum_idx, source_idx] .* matrices[source_idx]
             end
             hartree = problem.hartree_treatment isa FullHartree ?
                 Matrix{ComplexF64}(I, orbital_size, orbital_size) .* interaction[momentum_idx, momentum_idx] .* charge :
@@ -128,14 +131,14 @@ function reference_interactions(problem::HFProblem, ρ::BHF.AbstractFullTensor)
                 transfer = points[row_momentum][2] + points[source_col_momentum][2] -
                     points[col_momentum][2] - points[source_row_momentum][2]
                 norm(wrap_to_BZ(transfer, problem.settings.momentum_grid.domain)) < 1e-10 || continue
-                fock[output_row, output_col, :, :] .+= interaction[row_momentum, source_row_momentum] .* arrays[source_idx][source_row, source_col, :, :] ./ num_momenta
+                fock[output_row, output_col, :, :] .+= weight .* interaction[row_momentum, source_row_momentum] .* arrays[source_idx][source_row, source_col, :, :]
                 density_sum += tr(arrays[source_idx][source_row, source_col, :, :])
             end
             include_hartree = problem.hartree_treatment isa FullHartree ||
                 (problem.hartree_treatment isa NeutralizingBackground && output_row != output_col)
             if include_hartree
                 for orbital_idx in 1:orbital_size
-                    hartree[output_row, output_col, orbital_idx, orbital_idx] = interaction[row_momentum, col_momentum] * density_sum/num_momenta
+                    hartree[output_row, output_col, orbital_idx, orbital_idx] = interaction[row_momentum, col_momentum] * density_sum * weight
                 end
             end
         end

@@ -85,6 +85,10 @@ function _finite_temperature_fraction(
 end
 
 # Mix an SCF proposal and return its damping and linear interaction responses.
+# E_grid = sum Tr[(H0+(hartree-fock)/2)*rho]; the 1/2 removes double counting.
+# Its derivative is H_MF. The common outer grid weight cancels in the line minimum.
+# Multiplying E_grid by get_momentum_weight(grid) gives energy density (continuum)
+# or energy per cell (lattice). HFResult.energies is currently unused.
 function _oda_step(
     problem::HFProblem, old::R, new::R, HF::R;
     workspace::Union{Nothing, Utils.UniformRealInteractionWorkspace, Utils.FoldedRealInteractionWorkspace} = nothing,

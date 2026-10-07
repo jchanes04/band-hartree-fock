@@ -8,6 +8,7 @@ abstract type MomentumGrid{D, N} end
 Momentum domain for problems with well-defined reciprocal lattice vectors and FBZ.
 
 The reciprocal lattice vectors will be used by the solver to wrap momenta to the FBZ when appropriate.
+Interactions use lattice Fourier potentials in energy units; momentum sums are normalized per unit cell.
 
 # Fields
 - `reciprocal_basis::NTuple{D, SVector{D, Float64}}`: Reciprocal lattice vectors for the FBZ
@@ -20,6 +21,7 @@ end
 Momentum domain for problems without a well-defined FBZ.
 
 Momenta will not be wrapped by the solver at any point.
+Interactions use continuum Fourier potentials in energy × length^D, integrated with `d^Dk/(2π)^D`.
 """
 struct ContinuumDomain{D} <: MomentumDomain{D} end
 

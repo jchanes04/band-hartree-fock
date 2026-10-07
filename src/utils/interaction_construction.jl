@@ -2,6 +2,8 @@ using ITensors, Parameters
 using ..BandHartreeFock
 using ..BandHartreeFock: MomentumConservingInteraction, CentralInteraction, AbstractInteraction
 
+# Store the supplied Fourier potential unchanged; kernels apply the grid weight.
+# Scalar interactions are shared by all orbitals and must be real and even in q.
 function construct_momentum_interaction_matrix(
     potential,
     momentum_grid,

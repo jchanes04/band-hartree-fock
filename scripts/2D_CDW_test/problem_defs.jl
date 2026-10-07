@@ -74,9 +74,8 @@ function hamiltonian_block(k, settings)
 end
 
 function create_potential_function(settings::ProblemSettings)
-    @unpack momentum_grid, params = settings
+    @unpack params = settings
     @unpack V0, = params
-    num_gridpoints = get_num_gridpoints(momentum_grid)
 
-    return q -> 2 * V0 * (cos(q[1]) + cos(q[2])) / num_gridpoints
+    return q -> 2 * V0 * (cos(q[1]) + cos(q[2]))
 end

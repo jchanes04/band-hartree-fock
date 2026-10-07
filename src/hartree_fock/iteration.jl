@@ -82,6 +82,8 @@ function _solver_temperature(temperature::Union{Nothing, Real, Function}, iterat
 end
 
 # Construct the thermal SCF density at fixed filling or chemical potential.
+# filling_frac counts occupied orbital states. Multiply the density trace by
+# get_momentum_weight(grid) for continuum density or lattice electrons per cell.
 function _thermal_density(
     problem::HFProblem, energies::AbstractVector{<:AbstractVector{<:Real}}, wavefunctions::Vector{ITensor};
     filling_frac::Union{Nothing,Real} = nothing, μ0::Union{Nothing,Real} = nothing,

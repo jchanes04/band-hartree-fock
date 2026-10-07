@@ -13,6 +13,7 @@ function _density_block(
 
     row_dims = map(dim, irows)
     wavefunction_matrix = reshape(Array(wavefunction, irows..., iband), prod(row_dims), dim(iband))
+    # Unprimed/primed indices are matrix row/column: rho[a,b] = <c_b^dagger c_a>.
     # Scale columns instead of constructing and contracting an occupation tensor.
     if buffers === nothing
         weighted_wavefunctions = wavefunction_matrix .* reshape(occupations, 1, length(occupations))
@@ -83,6 +84,7 @@ function _pack_uniform_block!(active_workspace::UniformRealInteractionWorkspace,
 end
 
 # Compute uniform Fock blocks with packed densities and BLAS multiplication.
+# Convolve every orbital entry, including coherences; solvers use H0+hartree-fock.
 function compute_fock_tensor(
     problem::HFProblem{D,N,MG,P,HT,MS}, ρ::FullTensor{N};
     workspace::Union{Nothing, UniformRealInteractionWorkspace, FoldedRealInteractionWorkspace} = nothing
@@ -102,7 +104,7 @@ function compute_fock_tensor(
         _pack_uniform_block!(active_workspace, momentum_idx, entries)
     end
 
-    _multiply_interaction!(active_workspace, problem.interaction.values)
+    _multiply_interaction!(active_workspace, problem.interaction.values, get_momentum_weight(problem.settings.momentum_grid))
     fock_blocks = Vector{ITensor}(undef, length(ρ.tensors))
     for momentum_idx in eachindex(fock_blocks)
         fock_array = complex.(active_workspace.result_real[momentum_idx, :], active_workspace.result_imag[momentum_idx, :])
@@ -140,7 +142,7 @@ function compute_fock_tensor(
             active_workspace.source_imag[momentum_idx, packed_col] += imag(density_entry)
         end
     end
-    _multiply_interaction!(active_workspace,problem.interaction.values)
+    _multiply_interaction!(active_workspace,problem.interaction.values, get_momentum_weight(problem.settings.momentum_grid))
 
     folding_indices = active_workspace.folding.folding_indices
     fock_blocks = Vector{ITensor}(undef, length(folding_indices))
@@ -183,6 +185,7 @@ function compute_hartree_tensor(
 end
 
 # Cancel uniform Hartree contributions with the neutralizing background.
+# The background cancels the entire uniform charge for a scalar interaction.
 function compute_hartree_tensor(
     problem::HFProblem{D,N,MG,P,HT,MS}, ρ::FullTensor;
     workspace::Union{Nothing,UniformRealInteractionWorkspace,FoldedRealInteractionWorkspace} = nothing
@@ -239,6 +242,7 @@ function compute_n_tens(problem::HFProblem, ρ::FullFoldedTensor)
 end
 
 # Compute uniform Hartree blocks from the total orbital-traced density.
+# For a scalar interaction, Hartree is V(0)*n times the orbital identity.
 function compute_hartree_tensor(
     problem::HFProblem{D,N,MG,P,HT,MS}, ρ::FullTensor{N};
     workspace::Union{Nothing,UniformRealInteractionWorkspace,FoldedRealInteractionWorkspace} = nothing
@@ -252,10 +256,10 @@ function compute_hartree_tensor(
     length(ρ.tensors) == num_momenta || throw(DimensionMismatch("Wrong number of momentum density blocks."))
 
     iorbs = Tuple(values(problem.settings.iorbs))
-    mean_density = sum(compute_n_tens(problem, ρ)) / num_momenta
+    density = sum(compute_n_tens(problem, ρ)) * get_momentum_weight(problem.settings.momentum_grid)
     orbital_delta = mapreduce(iorb -> delta(iorb, iorb'), *, iorbs)
     return FullTensor{N}([
-        (problem.interaction.values[momentum_idx, momentum_idx] * mean_density) * orbital_delta
+        (problem.interaction.values[momentum_idx, momentum_idx] * density) * orbital_delta
         for momentum_idx in 1:num_momenta
     ])
 end
@@ -286,8 +290,9 @@ function compute_hartree_tensor(
 
         channel_charge[channel_idx] += density_arrays[kr_idx][source_fold_row, source_fold_col, orbital_idx, orbital_idx]
     end
-    num_momenta = get_num_gridpoints(problem.settings.momentum_grid)
+    weight = get_momentum_weight(problem.settings.momentum_grid)
     folding_indices = active_workspace.folding.folding_indices
+    # Folding retains the original grid's integration weight.
     hartree_blocks = Vector{ITensor}(undef, length(folding_indices))
     for (kr_idx, ifold) in enumerate(folding_indices)
         fold_dim = dim(ifold)
@@ -298,7 +303,7 @@ function compute_hartree_tensor(
             row_momentum_idx = active_workspace.folding.RBZ_momentum_indices[kr_idx][fold_row]
             col_momentum_idx = active_workspace.folding.RBZ_momentum_indices[kr_idx][fold_col]
             channel_idx = active_workspace.folding.output_channels[kr_idx][fold_row, fold_col]
-            hartree_entry = problem.interaction.values[row_momentum_idx, col_momentum_idx] * channel_charge[channel_idx] / num_momenta
+            hartree_entry = problem.interaction.values[row_momentum_idx, col_momentum_idx] * channel_charge[channel_idx] * weight
             for orbital_idx in 1:orbital_dim
                 hartree_array[fold_row, fold_col, orbital_idx, orbital_idx] = hartree_entry
             end

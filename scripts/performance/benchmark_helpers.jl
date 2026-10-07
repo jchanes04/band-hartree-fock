@@ -54,7 +54,7 @@ function reference_fock(problem::HFProblem, ρ::FullTensor{N}) where N
     for momentum_idx in 1:num_momenta
         source[momentum_idx, :] = vec(Array(ρ.tensors[momentum_idx], orbital, orbital'))
     end
-    result = complex.(problem.interaction.values * real.(source), problem.interaction.values * imag.(source)) ./ num_momenta
+    result = complex.(problem.interaction.values * real.(source), problem.interaction.values * imag.(source)) .* get_momentum_weight(problem.settings.momentum_grid)
     blocks = [ITensor(reshape(copy(result[momentum_idx, :]), block_size, block_size), orbital, orbital')
         for momentum_idx in 1:num_momenta]
     return FullTensor{N}(blocks)

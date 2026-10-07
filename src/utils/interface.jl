@@ -11,10 +11,21 @@ function onehots end
 
 Construct an instance of [`CentralInteraction`](@ref) using the specified Fourier-transformed potential.
 
-The potential function passed in to this function should take a single argument (the magnitude of the momentum difference) and return the value of the potential for any two momentum points with that momentum difference magnitude.
-For example, the 3-dimensional Coulomb potential could be defined by passing:
+`ft_potential(q)` takes the magnitude of the momentum transfer. Supply a real,
+even, orbital-independent potential without any grid-dependent prefactor:
+
+- `ContinuumDomain`: the continuum Fourier transform, in energy × length^D.
+  Hartree and Fock use the integration weight `Ωk/(2π)^D`.
+- `LatticeBZ`: the lattice Fourier transform, in energy (for example, `q -> U`
+  for an on-site coupling). The weight is `Ωk/ΩBZ`, equal to `1/Nk` on a full BZ grid.
+
+`Ωk` is the volume of one momentum cell and `ΩBZ` the reciprocal primitive-cell
+volume. See [`get_momentum_weight`](@ref). A continuum Fourier potential used
+with `LatticeBZ` must first be divided by the real-space primitive-cell volume.
+Include physical Fourier factors such as Coulomb's `2π` and provide a finite
+value at `q=0` when the bare potential is singular. For screened 2D Coulomb:
 ```julia
-ft_potential(q) -> C / q^2
+ft_potential = q -> 2π * coupling / sqrt(q^2 + screening^2)
 ```
 """
 function construct_central_interaction end
@@ -24,10 +35,12 @@ function construct_central_interaction end
 
 Construct an instance of [`MomentumConservingInteraction`](@ref) using the specified Fourier-transformed potential.
 
-The potential function passed in to this function should take a single argument (the momentum difference) and return the value of the potential for any two momentum points with that momentum difference magnitude.
-For example, a 2-dimensional sinusoidal potential could be defined by passing:
+`ft_potential(q)` takes the momentum-transfer vector. Units and automatic grid
+weights are the same as [`construct_central_interaction`](@ref). The potential
+must be real, even in `q`, and orbital-independent. For a 2D nearest-neighbor
+lattice interaction with coupling `V` and unit lattice spacing:
 ```julia
-ft_potential(q) -> C * (cos(q[1]) + cos(q[2]))
+ft_potential = q -> 2V * (cos(q[1]) + cos(q[2]))
 ```
 """
 function construct_momentum_conserving_interaction end
@@ -63,6 +76,23 @@ Get the number of momentum states in a grid.
 Returns an `Int`.
 """
 function get_num_gridpoints end
+
+"""
+    get_momentum_weight(grid::MomentumGrid)
+
+Weight of each point in a momentum sum: `Ωk/(2π)^D` for `ContinuumDomain`,
+or `Ωk/ΩBZ` for `LatticeBZ`. On a full BZ parallelogram grid this is `1/Nk`;
+partial grids retain the same integration measure without renormalizing the patch.
+
+`Ωk = abs(det(hcat(grid.grid_basis...)))` for parallelogram grids, and
+`Ωk = sqrt(3)/2 * grid.k_spacing^2` for triangular grids. Each point represents
+a full momentum cell, including boundary points. Unsupported grid geometries
+and degenerate cells raise `ArgumentError`.
+
+Multiply a density trace or HF energy grid sum by this weight to obtain density
+or energy per spatial volume (continuum), or per unit cell (lattice).
+"""
+function get_momentum_weight end
 
 """
     get_momentum_gridpoints(momentum_grid::MomentumGrid)

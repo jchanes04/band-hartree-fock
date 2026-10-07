@@ -112,6 +112,29 @@ function get_grid_basis(grid::ParallelogramGrid)
     return grid.grid_basis
 end
 
+_momentum_cell_volume(grid::ParallelogramGrid) = abs(det(hcat(grid.grid_basis...)))
+
+function _momentum_cell_volume(grid::TriangularGrid)
+    isfinite(grid.k_spacing) && grid.k_spacing > 0 || throw(ArgumentError("Momentum spacing must be finite and positive."))
+    return sqrt(3)/2 * grid.k_spacing^2
+end
+
+_momentum_cell_volume(grid::MomentumGrid) = throw(ArgumentError("Momentum integration weights are not defined for $(typeof(grid))."))
+
+function get_momentum_weight(grid::MomentumGrid{D}) where D
+    cell_volume = _momentum_cell_volume(grid)
+    normalization = if grid.domain isa ContinuumDomain
+        (2pi)^D
+    elseif grid.domain isa LatticeBZ
+        abs(det(hcat(grid.domain.reciprocal_basis...)))
+    else
+        throw(ArgumentError("Unknown momentum-domain normalization."))
+    end
+    isfinite(cell_volume) && cell_volume > 0 || throw(ArgumentError("Momentum cells must have finite positive volume."))
+    isfinite(normalization) && normalization > 0 || throw(ArgumentError("Momentum-domain normalization must be finite and positive."))
+    return cell_volume / normalization
+end
+
 function permutation_tensor(iperm::Index, inew::Index, perm::Vector{Int})
     result = ITensor(inew, iperm)
     for (newpos, oldpos) in enumerate(perm)
