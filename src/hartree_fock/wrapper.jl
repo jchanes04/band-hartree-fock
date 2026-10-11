@@ -37,7 +37,7 @@ function get_interacting_result(
     logging::Bool = true
 )
     result = memoize_dict!(problem.cache, :interacting_result, solver_settings.key) do
-        println("No cache found, recomputing...")
+        logging && println("No cache found, recomputing...")
         result = naive_SCF(
             problem, solver_settings.method;
             store_ρs = store_ρs,
@@ -57,7 +57,7 @@ function get_interacting_result(
     logging::Bool = true
 )
     result = memoize_dict!(problem.cache, :interacting_result, solver_settings.key) do
-        println("No cache found, recomputing...")
+        logging && println("No cache found, recomputing...")
         result = run_ODA(
             problem, solver_settings.method;
             store_ρs = store_ρs,
@@ -77,7 +77,7 @@ function get_interacting_result(
     logging::Bool = true
 )
     result = memoize_dict!(problem.cache, :interacting_result, solver_settings.key) do
-        println("No cache found, recomputing...")
+        logging && println("No cache found, recomputing...")
         result = run_DIIS(
             problem, solver_settings.method;
             store_ρs = store_ρs,
@@ -97,7 +97,7 @@ function get_interacting_result(
     logging::Bool = true
 )
     result = memoize_dict!(problem.cache, :interacting_result, solver_settings.key) do
-        println("No cache found, recomputing...")
+        logging && println("No cache found, recomputing...")
         
         throw(ErrorException("No cache entry found with method FetchPreload"))
     end
