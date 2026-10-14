@@ -53,7 +53,8 @@ end
 # Safeguard the quadratic damping proposal against the actual free-energy change.
 function _finite_temperature_fraction(
     old::R, new::R, delta::R,
-    a::Real, b::Real, T::Real, entropy_old::Real
+    a::Real, b::Real, T::Real, entropy_old::Real;
+    on_failure=nothing
 ) where {R <: AbstractFullTensor}
     # The entropy is not quadratic in a mixture of densities. Safeguard the
     # quadratic ODA proposal against the actual free/grand-potential change.
@@ -61,8 +62,10 @@ function _finite_temperature_fraction(
     best_lambda = 0.0
     best_change = Inf
     best_entropy = entropy_old
+    entropy_new = _density_entropy(new; context="ODA thermal proposal", on_failure)
     for trial in (lambda == 1 || lambda == 0 ? (1.0,) : (lambda, 1.0))
-        entropy = trial == 1 ? _density_entropy(new) : _density_entropy(old + trial * delta)
+        trial_density = trial == 1 ? new : old + trial * delta
+        entropy = trial == 1 ? entropy_new : _density_entropy(trial_density; context="ODA trial lambda=$trial", on_failure)
         change = a*trial + b*trial^2/2 + T*(entropy - entropy_old)
         if change < best_change
             best_lambda = trial
@@ -76,7 +79,7 @@ function _finite_temperature_fraction(
     # energy. Backtracking handles cases where the full step overshoots.
     trial = 0.5best_lambda
     for _ in 1:50
-        entropy = _density_entropy(old + trial * delta)
+        entropy = _density_entropy(old + trial * delta; context="ODA trial lambda=$trial", on_failure)
         change = a*trial + b*trial^2/2 + T*(entropy - entropy_old)
         change <= allowance && return trial, entropy
         trial /= 2
@@ -94,7 +97,8 @@ end
 function _oda_step(
     problem::HFProblem, old::R, new::R, HF::R;
     workspace::Union{Nothing, Utils.UniformRealInteractionWorkspace, Utils.FoldedRealInteractionWorkspace} = nothing,
-    temperature::Real = 0.0, μ::Union{Nothing,Real} = nothing, entropy_old::Union{Nothing, Real} = nothing
+    temperature::Real = 0.0, μ::Union{Nothing,Real} = nothing, entropy_old::Union{Nothing, Real} = nothing,
+    on_failure=nothing
 ) where {R <: AbstractFullTensor}
     delta = new-old
     dH = compute_hartree_tensor(problem, delta; workspace)
@@ -105,12 +109,12 @@ function _oda_step(
     entropy = entropy_old
     if μ !== nothing && isinf(μ)
         lambda = 1.0 # Empty/full limiting grand-canonical ensemble.
-        temperature > 0 && (entropy = _density_entropy(new))
+        temperature > 0 && (entropy = _density_entropy(new; context="ODA thermal proposal", on_failure))
     elseif temperature > 0
-        entropy_old === nothing && (entropy_old = _density_entropy(old))
+        entropy_old === nothing && (entropy_old = _density_entropy(old; context="ODA initial density", on_failure))
         lambda, entropy = _finite_temperature_fraction(
             old, new, delta,
-            a, b, temperature, entropy_old
+            a, b, temperature, entropy_old; on_failure
         )
     else
         lambda = _oda_fraction(a, b)
@@ -199,7 +203,8 @@ function run_ODA(
     problem::HFProblem, method::ODAMethod;
     store_ρs::Union{Bool,Int}=false,
     store_order_params::Union{OrderParameterList,Tuple{OrderParameterList,Int},Nothing} = nothing,
-    logging::Bool = true
+    logging::Bool = true,
+    failure_snapshot::Union{Nothing,AbstractString}=nothing
 )
     (method.filling_frac === nothing) != (method.μ === nothing) || throw(ArgumentError("Specify exactly one of filling_frac or μ."))
     method.filling_frac === nothing || 0 <= method.filling_frac <= 1 || throw(ArgumentError("filling_frac must lie between 0 and 1."))
@@ -210,8 +215,10 @@ function run_ODA(
     T0 = _oda_temperature(method.temperature, 1)
     H0 = _oda_h0(problem, problem.momentum_structure)
     ρ = _oda_initial_density(problem, method, H0, T0)
-    entropy = _density_entropy(ρ) # Validate Hermiticity and occupation bounds.
-    _oda_check_particle_count(problem, ρ, method.filling_frac)
+    failure_state = Ref((temperature=T0, iteration=0))
+    on_failure = _density_failure_saver(problem, method, [ρ], failure_snapshot, failure_state)
+    entropy = _density_entropy(ρ; context="ODA initial density", on_failure)
+    _oda_check_particle_count(problem, ρ, method.filling_frac; context="ODA initial density", on_failure)
 
     workspace = Utils.interaction_workspace(problem)
     entries = sum(ρ_block -> prod(dim,inds(ρ_block)), ρ.tensors)
@@ -245,6 +252,7 @@ function run_ODA(
             fock = compute_fock_tensor(problem, ρ; workspace)
         end
         T = counter == 0 ? T0 : _oda_temperature(method.temperature, counter+1)
+        failure_state[] = (temperature=T, iteration=counter+1)
         new_ρ, HF_hamiltonian = _oda_propose(
             problem, H0, hartree, fock;
             filling_frac = method.filling_frac, μ0 = method.μ,
@@ -260,20 +268,20 @@ function run_ODA(
                 problem, ρ, new_ρ, HF_hamiltonian;
                 workspace,
                 temperature=T, μ=method.μ,
-                entropy_old=entropy
+                entropy_old=entropy, on_failure
             )
             # A user projection may mutate its argument. Keep the SCF proposal,
             # previous density, and recorded history independent of that call.
             ρ = skip_project ? step.rho : projection(deepcopy(step.rho))
             lambda = step.lambda
-            _oda_check_particle_count(problem, ρ, method.filling_frac)
+            _oda_check_particle_count(problem, ρ, method.filling_frac; context="ODA accepted iteration=$(counter+1)", on_failure)
             if skip_project
                 hartree = hartree + lambda*step.dH
                 fock = fock + lambda*step.dF
                 entropy = step.entropy
                 cache_valid = true
             else
-                entropy = _density_entropy(ρ)
+                entropy = _density_entropy(ρ; context="ODA accepted iteration=$(counter+1)", on_failure)
                 cache_valid = false
             end
         end

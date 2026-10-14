@@ -6,6 +6,66 @@ const ITERATION_CASES = (
     (kind = :ragged, fixed_mu = true, projection = inplace_diagonal_projection, temperature = iteration -> 0.2/iteration)
 )
 
+@testset "Density failure context and numeric snapshots" begin
+    problem = test_problem(:ragged)
+    seed = half_filled_density(HF._initial_hamiltonian(problem, problem.momentum_structure))
+    invalid = 3seed
+    err = try
+        HF._density_entropy(invalid; context="ODA thermal proposal")
+    catch err
+        err
+    end
+    @test err isa ArgumentError
+    @test occursin("ODA thermal proposal", err.msg)
+    @test occursin("block 1", err.msg)
+    @test occursin("[1.5, 1.5]", err.msg)
+    @test isfinite(HF._density_entropy((2 + 1e-10)seed))
+
+    mktempdir() do directory
+        path = joinpath(directory, "failure.jld2")
+        @test_throws ArgumentError HF.run_ODA(problem,
+            ODAMethod(ρ0=invalid, μ=1.0, temperature=0.12); logging=false, failure_snapshot=path)
+        saved = HF.JLD2.load(path)
+        @test saved["context"] == "ODA initial density"
+        @test saved["temperature"] == 0.12
+        @test saved["solver_options"]["μ"] == 1.0
+        @test saved["momentum_layout"] !== nothing
+        @test saved["input_densities"][1] == HF._numeric_density(invalid)
+        @test saved["offending_density"] == HF._numeric_density(invalid)
+
+        # An internal trial failure must expose the trial itself, not its proposal.
+        old = -3seed
+        state = Ref((temperature=0.12, iteration=4))
+        saver = HF._density_failure_saver(problem, ODAMethod(μ=1.0), [seed], path, state)
+        @test_throws ArgumentError HF._finite_temperature_fraction(
+            old, seed, seed-old, -0.5, 1.0, 0.12, 0.0; on_failure=saver)
+        saved = HF.JLD2.load(path)
+        @test saved["context"] == "ODA trial lambda=0.5"
+        @test saved["iteration"] == 4
+        @test saved["offending_density"] == HF._numeric_density(old + 0.5*(seed-old))
+    end
+
+    err = try
+        HF.run_DIIS(problem, DIISMethod(preload_history=[seed, invalid], history_length=1, μ=1.0);
+            logging=false, validate_densities=true)
+    catch err
+        err
+    end
+    @test err isa ArgumentError
+    @test occursin("DIIS preload sample=2", err.msg)
+    result = HF.run_DIIS(problem, DIISMethod(preload_history=[seed], history_length=1,
+        μ=1.0, max_iter=1); logging=false, validate_densities=true)
+    @test isfinite(HF._density_entropy(result.ρ_final))
+    err = try
+        HF.run_DIIS(problem, DIISMethod(preload_history=[seed], history_length=1,
+            μ=1.0, max_iter=1, termwise_tol=-1, projection=ρ -> 3seed); logging=false)
+    catch err
+        err
+    end
+    @test err isa ArgumentError
+    @test occursin("DIIS accepted iteration=1", err.msg)
+end
+
 @testset "Solver trajectories and density ownership" begin
     for case in ITERATION_CASES
         problem = test_problem(case.kind)

@@ -54,7 +54,8 @@ function get_interacting_result(
     problem::HFProblem, solver_settings::SolverSettings{<:ODAMethod};
     store_ρs::Union{Bool, Int} = false,
     store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
-    logging::Bool = true
+    logging::Bool = true,
+    failure_snapshot::Union{Nothing,AbstractString}=nothing
 )
     result = memoize_dict!(problem.cache, :interacting_result, solver_settings.key) do
         logging && println("No cache found, recomputing...")
@@ -62,7 +63,8 @@ function get_interacting_result(
             problem, solver_settings.method;
             store_ρs = store_ρs,
             store_order_params = store_order_params,
-            logging = logging
+            logging = logging,
+            failure_snapshot
         )
         return result
     end
@@ -74,7 +76,9 @@ function get_interacting_result(
     problem::HFProblem, solver_settings::SolverSettings{<:DIISMethod};
     store_ρs::Union{Bool, Int} = false,
     store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
-    logging::Bool = true
+    logging::Bool = true,
+    validate_densities::Bool=false,
+    failure_snapshot::Union{Nothing,AbstractString}=nothing
 )
     result = memoize_dict!(problem.cache, :interacting_result, solver_settings.key) do
         logging && println("No cache found, recomputing...")
@@ -82,7 +86,8 @@ function get_interacting_result(
             problem, solver_settings.method;
             store_ρs = store_ρs,
             store_order_params = store_order_params,
-            logging = logging
+            logging = logging,
+            validate_densities, failure_snapshot
         )
         return result
     end

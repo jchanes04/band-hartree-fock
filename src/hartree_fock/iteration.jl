@@ -1,6 +1,37 @@
 using ITensors, LinearAlgebra
 using .Utils
 using .OrderParameters
+import JLD2
+
+# Numeric blocks retain their row order explicitly, independently of ITensor IDs.
+function _numeric_density(ρ::AbstractFullTensor)
+    return [(matrix=Utils._operator_matrix(block, Utils._operator_row_inds(block)),
+        row_dimensions=map(dim, Utils._operator_row_inds(block)),
+        row_tags=map(i -> string(tags(i)), Utils._operator_row_inds(block)))
+        for block in ρ.tensors]
+end
+
+# Convert inputs only on failure; diagnostics add no copies on the normal path.
+function _density_failure_saver(problem, method, inputs, path, state)
+    path === nothing && return nothing
+    inputs = copy(inputs) # DIIS advances its history vector in place.
+    return function (density, context, err)
+        folding = problem.cache.momentum_folding
+        layout = folding === nothing ? nothing : (
+            folding_map=folding.folding_map, unfolding_map=folding.unfolding_map,
+            RBZ_points=folding.RBZ_points, RBZ_fold_to_m=folding.RBZ_fold_to_m)
+        options = Dict(string(name) => (getfield(method, name) isa Function ?
+            repr(getfield(method, name)) : getfield(method, name))
+            for name in fieldnames(typeof(method)) if name ∉ (:ρ0, :preload_history))
+        mkpath(dirname(abspath(path)))
+        JLD2.jldsave(path; schema_version=1, context, error=sprint(showerror, err),
+            temperature=state[].temperature, iteration=state[].iteration,
+            solver=string(nameof(typeof(method))), solver_options=options,
+            input_densities=_numeric_density.(inputs), offending_density=_numeric_density(density),
+            momentum_gridpoints=collect(get_momentum_gridpoints(problem.settings.momentum_grid)),
+            momentum_layout=layout, density_type=string(typeof(density)))
+    end
+end
 
 # Validate settings common to the three iterative Hartree-Fock solvers.
 function _check_iteration_settings(method::HFMethod)
@@ -112,17 +143,44 @@ end
 
 # This is -S, the entropy contribution to the free energy divided by T.
 # Evaluate negative fermionic entropy while checking density occupation bounds.
-function _density_entropy(ρ::AbstractFullTensor)
-    result = 0.0
-    for ρ_block in ρ.tensors
-        eigenvalues = eigvals(Utils._hermitian_matrix(ρ_block, Utils._operator_row_inds(ρ_block)))
-        for x in eigenvalues
-            -1e-10 <= x <= 1+1e-10 || throw(ArgumentError("Density eigenvalues must lie in [0,1]."))
-            x = clamp(x, 0.0, 1.0)
-            result += x == 0 || x == 1 ? 0.0 : x * log(x) + (1-x) * log1p(-x)
+const DENSITY_OCCUPATION_TOL = 1e-10
+
+# Keep callbacks optional and preserve the original validation exception type.
+function _density_validation(f::Function, ρ; context="Density", on_failure=nothing)
+    try
+        return f()
+    catch err
+        if on_failure !== nothing
+            try
+                on_failure(ρ, context, err)
+            catch save_error
+                @warn "Could not save density validation failure" exception=(save_error, catch_backtrace())
+            end
         end
+        err isa ArgumentError && throw(ArgumentError("$context: $(err.msg)"))
+        rethrow()
     end
-    return result
+end
+
+function _density_entropy(ρ::AbstractFullTensor; context="Density entropy", on_failure=nothing)
+    return _density_validation(ρ; context, on_failure) do
+        result = 0.0
+        for (block, ρ_block) in enumerate(ρ.tensors)
+            M = Utils._operator_matrix(ρ_block, Utils._operator_row_inds(ρ_block))
+            isapprox(M, M'; atol=1e-12, rtol=1e-10) || throw(ArgumentError(
+                "Density block $block (dimension $(size(M,1))) is not Hermitian; Hermiticity error=$(norm(M-M'))."))
+            all(isfinite, M) || throw(ArgumentError("Density block $block contains nonfinite entries."))
+            eigenvalues = eigvals(Hermitian((M + M')/2))
+            lo, hi = extrema(eigenvalues)
+            -DENSITY_OCCUPATION_TOL <= lo && hi <= 1+DENSITY_OCCUPATION_TOL || throw(ArgumentError(
+                "Density block $block (dimension $(size(M,1))) eigenvalue range [$lo, $hi] must lie in [0,1] (tolerance=$DENSITY_OCCUPATION_TOL)."))
+            for x in eigenvalues
+                x = clamp(x, 0.0, 1.0)
+                result += x == 0 || x == 1 ? 0.0 : x * log(x) + (1-x) * log1p(-x)
+            end
+        end
+        return result
+    end
 end
 
 # Use the original Hamiltonian for uniform momentum.
@@ -130,11 +188,14 @@ _initial_hamiltonian(problem::HFProblem,::UniformMomentum) = problem.hamiltonian
 # Fold the original Hamiltonian into the reduced Brillouin zone.
 _initial_hamiltonian(problem::HFProblem,::FoldedMomentum) = fold_full_tensor(problem,problem.hamiltonian)
 # Require a fixed-filling density to retain the requested particle count.
-function _check_particle_count(problem::HFProblem, ρ::AbstractFullTensor, filling::Union{Nothing,Real})
-    filling === nothing && return nothing
-    target = filling * get_num_gridpoints(problem.settings.momentum_grid) * prod(dim, values(problem.settings.iorbs))
-    isapprox(_density_trace(ρ), target; atol=1e-8, rtol=1e-10) || throw(ArgumentError("Density/projection does not preserve the requested particle count."))
-    return nothing
+function _check_particle_count(problem::HFProblem, ρ::AbstractFullTensor, filling::Union{Nothing,Real}; context="Density particle count", on_failure=nothing)
+    return _density_validation(ρ; context, on_failure) do
+        filling === nothing && return nothing
+        target = filling * get_num_gridpoints(problem.settings.momentum_grid) * prod(dim, values(problem.settings.iorbs))
+        actual = _density_trace(ρ)
+        isapprox(actual, target; atol=1e-8, rtol=1e-10) || throw(ArgumentError("Density/projection particle count=$actual, expected=$target."))
+        return nothing
+    end
 end
 
 # Select unique iteration numbers for a requested history sample count.

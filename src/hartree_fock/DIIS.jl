@@ -383,7 +383,9 @@ function run_DIIS(
     problem::HFProblem, method::DIISMethod;
     store_ρs::Union{Bool, Int} = false,
     store_order_params::Union{OrderParameterList, Tuple{OrderParameterList, Int}, Nothing} = nothing,
-    logging::Bool = true
+    logging::Bool = true,
+    validate_densities::Bool = false,
+    failure_snapshot::Union{Nothing,AbstractString}=nothing
 )
     _check_iteration_settings(method)
     history_length = method.history_length
@@ -396,9 +398,13 @@ function run_DIIS(
         _initial_density(problem, ρ, H0, T0; filling_frac = method.filling_frac, μ = method.μ)
         for ρ in method.preload_history[end-history_length+1:end]
     ]
-    for ρ in ρ_history
-        _density_entropy(ρ)
-        _check_particle_count(problem, ρ, method.filling_frac)
+    failure_state = Ref((temperature=T0, iteration=0))
+    on_failure = _density_failure_saver(problem, method, ρ_history, failure_snapshot, failure_state)
+    for (sample, ρ) in enumerate(ρ_history)
+        original_sample = length(method.preload_history)-history_length+sample
+        context = "DIIS preload sample=$original_sample"
+        _density_entropy(ρ; context, on_failure)
+        _check_particle_count(problem, ρ, method.filling_frac; context, on_failure)
     end
     ρ = last(ρ_history)
     history = _iteration_history(problem,ρ,method.max_iter;store_ρs,store_order_params)
@@ -434,6 +440,7 @@ function run_DIIS(
     logging && println("Running DIIS!")
     while counter < method.max_iter && !converged
         T = counter == 0 ? T0 : _solver_temperature(method.temperature, counter+1)
+        failure_state[] = (temperature=T, iteration=counter+1)
         if counter == 0 && error <= method.termwise_tol
             converged = true
         else
@@ -457,8 +464,9 @@ function run_DIIS(
                 )
             # The one-entry target is already projected; do not project it twice.
             ρ = history_length == 1 || skip_project ? new_ρ : projection(deepcopy(new_ρ))
-            _check_particle_count(problem, ρ, method.filling_frac)
-            skip_project || _density_entropy(ρ)
+            context = "DIIS accepted iteration=$(counter+1)"
+            _check_particle_count(problem, ρ, method.filling_frac; context, on_failure)
+            (validate_densities || !skip_project) && _density_entropy(ρ; context, on_failure)
             hartree = compute_hartree_tensor(problem, ρ; workspace)
             fock = compute_fock_tensor(problem, ρ; workspace)
             hamiltonian = Utils._assemble_mean_field(problem, H0, hartree, fock)
