@@ -2,6 +2,29 @@ using ITensors, Parameters, LinearAlgebra
 using ..BandHartreeFock
 using ..BandHartreeFock: CentralInteraction, AbstractInteraction
 
+# Form a Hermitian Gram matrix using one BLAS triangle, then materialize its
+# conjugate. HERK uses roughly half the work of a general matrix product.
+function _density_gram!(density::StridedMatrix{T}, weighted::StridedMatrix{T}) where {T<:Union{ComplexF32,ComplexF64}}
+    BLAS.herk!('U', 'N', one(real(T)), weighted, zero(real(T)), density)
+    return _copy_density_triangle!(density)
+end
+
+# Retain support for real and other numeric wavefunction/buffer types.
+function _density_gram!(density::AbstractMatrix, weighted::AbstractMatrix)
+    mul!(density, weighted, weighted')
+    return _copy_density_triangle!(density)
+end
+
+function _copy_density_triangle!(density::AbstractMatrix)
+    for col in axes(density,2)
+        density[col,col] = real(density[col,col])
+        for row in col+1:size(density,1)
+            density[row,col] = conj(density[col,row])
+        end
+    end
+    return density
+end
+
 # Reconstruct one density block from occupied eigenvectors using optional buffers.
 function _density_block(
     wavefunction::ITensor, occupations::AbstractVector{<:Real}, irows::Tuple{Vararg{Index}};
@@ -14,15 +37,19 @@ function _density_block(
     row_dims = map(dim, irows)
     wavefunction_matrix = reshape(Array(wavefunction, irows..., iband), prod(row_dims), dim(iband))
     # Unprimed/primed indices are matrix row/column: rho[a,b] = <c_b^dagger c_a>.
-    # Scale columns instead of constructing and contracting an occupation tensor.
+    # Physical occupations give rho=W*W' with W=U*sqrt(n), preserving Hermiticity
+    # explicitly. Keep the existing general contraction for signed input weights.
+    gram = all(x -> x >= 0, occupations)
+    weights = gram ? sqrt.(occupations) : occupations
     if buffers === nothing
-        weighted_wavefunctions = wavefunction_matrix .* reshape(occupations, 1, length(occupations))
-        density_matrix = weighted_wavefunctions * wavefunction_matrix'
+        weighted_wavefunctions = wavefunction_matrix .* reshape(weights, 1, length(weights))
+        density_matrix = similar(weighted_wavefunctions, size(wavefunction_matrix,1), size(wavefunction_matrix,1))
     else
         weighted_wavefunctions, density_matrix = buffers
-        weighted_wavefunctions .= wavefunction_matrix .* reshape(occupations, 1, length(occupations))
-        mul!(density_matrix, weighted_wavefunctions, wavefunction_matrix')
+        weighted_wavefunctions .= wavefunction_matrix .* reshape(weights, 1, length(weights))
     end
+    gram ? _density_gram!(density_matrix, weighted_wavefunctions) :
+        mul!(density_matrix, weighted_wavefunctions, wavefunction_matrix')
     return ITensor(reshape(density_matrix,row_dims...,row_dims...),irows...,prime.(irows)...)
 end
 

@@ -105,6 +105,12 @@ _operator_blocks(template::FullTensor{N}, blocks::Vector{ITensor}) where N = Ful
 # Return independent folded operator blocks with the template's momentum representation.
 _operator_blocks(template::FullFoldedTensor, blocks::Vector{ITensor}) = FullFoldedTensor(tensors=blocks)
 
+# Mix with nonnegative endpoint weights rather than subtracting nearly equal
+# densities. Exact endpoints also preserve their stored values and ownership.
+function _convex_density(old::R, new::R, fraction::Real) where {R<:AbstractFullTensor}
+    return fraction == 0 ? old : fraction == 1 ? new : (1-fraction)*old + fraction*new
+end
+
 # Resolve the temperature value or schedule and require a finite positive result.
 function _solver_temperature(temperature::Union{Nothing, Real, Function}, iteration::Integer)
     T = temperature === nothing ? 0.001 : temperature isa Real ? Float64(temperature) : Float64(temperature(iteration))

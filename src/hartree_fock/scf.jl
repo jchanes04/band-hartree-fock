@@ -93,7 +93,7 @@ function naive_SCF(
         error = norm(target - ρ)/normalization
         converged = error <= method.termwise_tol
         if !converged
-            mixed_ρ = method.mix_frac == 1 ? new_ρ : method.mix_frac == 0 ? ρ : ρ+method.mix_frac*(new_ρ-ρ)
+            mixed_ρ = _convex_density(ρ, new_ρ, method.mix_frac)
             ρ = skip_project ? mixed_ρ : projection(deepcopy(mixed_ρ))
             _check_particle_count(problem, ρ, method.filling_frac)
             skip_project || _density_entropy(ρ)

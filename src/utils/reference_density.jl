@@ -27,7 +27,7 @@ function filled_band_reference(
         ))
         matrix = _hermitian_matrix(block, irows)
         all(isfinite, matrix) || throw(ArgumentError("Hamiltonian entries must be finite."))
-        vectors = eigen(matrix).vectors[:, 1:noccupied]
+        vectors = _hermitian_eigen!(matrix).vectors[:, 1:noccupied]
         projector = vectors * vectors'
         ITensor(reshape(projector, row_dims..., row_dims...), irows..., prime.(irows)...)
     end for block in hamiltonian.tensors]

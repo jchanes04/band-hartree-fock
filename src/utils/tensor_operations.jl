@@ -283,13 +283,20 @@ function _hermitian_matrix(T::ITensor, irows::Tuple{Vararg{Index}})
     return Hermitian((M + M')/2)
 end
 
+# MRRR may lose enough eigenvector orthogonality in large clustered spectra
+# that U*Diagonal(occupations)*U' has eigenvalues above one. Divide-and-conquer
+# avoids that loss without a separate orthogonalization or density eigensolve.
+# The matrix is an owned, disposable copy from _hermitian_matrix. LAPACK's
+# interface also works on Julia versions predating eigen(...; alg=...).
+_hermitian_eigen!(M::Hermitian) = Eigen(LinearAlgebra.LAPACK.syevd!('V', M.uplo, parent(M))...)
+
 # Return sorted energies and indexed eigenvectors for one operator block.
 function _diagonalize_operator_block(
     T::ITensor, rows::Tuple{Vararg{Index}}, band::Index;
     ishermitian::Bool = true
 )
     M = ishermitian ? _hermitian_matrix(T, rows) : _operator_matrix(T, rows)
-    decomposition = eigen(M)
+    decomposition = ishermitian ? _hermitian_eigen!(M) : eigen(M)
     energies = real.(decomposition.values)
     # Hermitian eigenvalues are already sorted; the fallback preserves the
     # existing public convention without constructing a permutation tensor.

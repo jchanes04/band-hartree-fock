@@ -64,7 +64,7 @@ function _finite_temperature_fraction(
     best_entropy = entropy_old
     entropy_new = _density_entropy(new; context="ODA thermal proposal", on_failure)
     for trial in (lambda == 1 || lambda == 0 ? (1.0,) : (lambda, 1.0))
-        trial_density = trial == 1 ? new : old + trial * delta
+        trial_density = _convex_density(old, new, trial)
         entropy = trial == 1 ? entropy_new : _density_entropy(trial_density; context="ODA trial lambda=$trial", on_failure)
         change = a*trial + b*trial^2/2 + T*(entropy - entropy_old)
         if change < best_change
@@ -79,7 +79,7 @@ function _finite_temperature_fraction(
     # energy. Backtracking handles cases where the full step overshoots.
     trial = 0.5best_lambda
     for _ in 1:50
-        entropy = _density_entropy(old + trial * delta; context="ODA trial lambda=$trial", on_failure)
+        entropy = _density_entropy(_convex_density(old, new, trial); context="ODA trial lambda=$trial", on_failure)
         change = a*trial + b*trial^2/2 + T*(entropy - entropy_old)
         change <= allowance && return trial, entropy
         trial /= 2
@@ -119,7 +119,7 @@ function _oda_step(
     else
         lambda = _oda_fraction(a, b)
     end
-    mixed = lambda == 1 ? new : lambda == 0 ? old : old + lambda * delta
+    mixed = _convex_density(old, new, lambda)
     return (;rho = mixed, lambda, dH, dF, entropy)
 end
 
