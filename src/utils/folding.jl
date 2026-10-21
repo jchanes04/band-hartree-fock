@@ -515,7 +515,7 @@ function get_momentum_conserving_fold(
     Δm13::NTuple{N_fold, Int}, ikr_src::Int, α2::Int
 ) where {
     D, N, N_fold,
-    MG <: MomentumGrid{D, N}, P <: Union{CentralInteraction, MomentumConservingInteraction},
+    MG <: MomentumGrid{D, N}, P <: RealMomentumInteraction,
     HT <: HartreeTreatment, MS <: FoldedMomentum{N_fold, D}
 }
     get_folding_indices(problem)

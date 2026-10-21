@@ -188,7 +188,7 @@ function get_interacting_bands(
     problem::HFProblem{D, N, MG, P, HT, MS}, solver_settings::SolverSettings
 ) where {
     D, N,
-    MG <: MomentumGrid{D}, P <: Union{CentralInteraction, MomentumConservingInteraction},
+    MG <: MomentumGrid{D}, P <: RealMomentumInteraction,
     HT <: HartreeTreatment, MS <: UniformMomentum
 }
     bands = memoize_dict!(problem.cache, :interacting_bands, solver_settings.key) do

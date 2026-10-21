@@ -104,8 +104,9 @@ function _pack_uniform_block!(active_workspace::UniformRealInteractionWorkspace,
     # ITensor's backend is not encoded in its type. Enter a function specialized
     # on the actual numeric array so individual coefficients are never boxed.
     for entry_idx in eachindex(entries)
-        active_workspace.source_real[momentum_idx,entry_idx] = real(entries[entry_idx])
-        active_workspace.source_imag[momentum_idx,entry_idx] = imag(entries[entry_idx])
+        column = _packed_column(active_workspace.plan, entry_idx, 1, length(entries))
+        active_workspace.source_real[momentum_idx,column] = real(entries[entry_idx])
+        active_workspace.source_imag[momentum_idx,column] = imag(entries[entry_idx])
     end
     return nothing
 end
@@ -117,7 +118,7 @@ function compute_fock_tensor(
     workspace::Union{Nothing, UniformRealInteractionWorkspace, FoldedRealInteractionWorkspace} = nothing
 ) where {
     D,N,MG,
-    P <: Union{CentralInteraction, MomentumConservingInteraction},
+    P <: RealMomentumInteraction,
     HT,
     MS <: UniformMomentum
 }
@@ -134,7 +135,9 @@ function compute_fock_tensor(
     _multiply_interaction!(active_workspace, problem.interaction.values, get_momentum_weight(problem.settings.momentum_grid))
     fock_blocks = Vector{ITensor}(undef, length(ρ.tensors))
     for momentum_idx in eachindex(fock_blocks)
-        fock_array = complex.(active_workspace.result_real[momentum_idx, :], active_workspace.result_imag[momentum_idx, :])
+        fock_array = [let column = _packed_column(active_workspace.plan, entry, 1, prod(orbital_dims)^2)
+            complex(active_workspace.result_real[momentum_idx,column], active_workspace.result_imag[momentum_idx,column])
+        end for entry in 1:prod(orbital_dims)^2]
         fock_blocks[momentum_idx] = ITensor(reshape(fock_array, orbital_dims..., orbital_dims...), iorbs..., prime.(iorbs)...)
     end
     return FullTensor{N}(fock_blocks)
@@ -146,7 +149,7 @@ function compute_fock_tensor(
     workspace::Union{Nothing,UniformRealInteractionWorkspace,FoldedRealInteractionWorkspace} = nothing
 ) where {
     D, N, MG,
-    P <: Union{CentralInteraction,MomentumConservingInteraction},
+    P <: RealMomentumInteraction,
     HT,
     MS <: FoldedMomentum
 }
@@ -163,7 +166,7 @@ function compute_fock_tensor(
         (momentum_idx, kr_idx, source_fold_row, source_fold_col) in terms
 
         for orbital_col in 1:orbital_dim, orbital_row in 1:orbital_dim
-            packed_col = (channel_idx-1) * orbital_dim^2 + orbital_row + (orbital_col-1) * orbital_dim
+            packed_col = _packed_column(active_workspace.plan, orbital_row + (orbital_col-1)*orbital_dim, channel_idx, orbital_dim^2)
             density_entry = density_arrays[kr_idx][source_fold_row, source_fold_col, orbital_row, orbital_col]
             active_workspace.source_real[momentum_idx, packed_col] += real(density_entry)
             active_workspace.source_imag[momentum_idx, packed_col] += imag(density_entry)
@@ -180,7 +183,7 @@ function compute_fock_tensor(
             fold_col in 1:fold_dim, fold_row in 1:fold_dim
 
             channel_idx = active_workspace.folding.output_channels[kr_idx][fold_row, fold_col]
-            packed_col = (channel_idx-1) * orbital_dim^2 + orbital_row + (orbital_col-1) * orbital_dim
+            packed_col = _packed_column(active_workspace.plan, orbital_row + (orbital_col-1)*orbital_dim, channel_idx, orbital_dim^2)
             momentum_idx = active_workspace.folding.RBZ_momentum_indices[kr_idx][fold_row]
             fock_array[fold_row, fold_col, orbital_row, orbital_col] = complex(active_workspace.result_real[momentum_idx, packed_col], active_workspace.result_imag[momentum_idx, packed_col])
         end
@@ -212,13 +215,14 @@ function compute_hartree_tensor(
 end
 
 # Cancel uniform Hartree contributions with the neutralizing background.
-# The background cancels the entire uniform charge for a scalar interaction.
+# This convention cancels the entire q=0 Hartree channel, also for orbital
+# interactions. Use FullHartree with reference_density for a fixed background.
 function compute_hartree_tensor(
     problem::HFProblem{D,N,MG,P,HT,MS}, ρ::FullTensor;
     workspace::Union{Nothing,UniformRealInteractionWorkspace,FoldedRealInteractionWorkspace} = nothing
 ) where {
     D, N, MG,
-    P <: Union{CentralInteraction,MomentumConservingInteraction},
+    P <: RealMomentumInteraction,
     HT <: NeutralizingBackground,
     MS <: UniformMomentum
 }

@@ -7,6 +7,7 @@ include("helpers.jl")
 include("interaction_scaling.jl")
 include("reference_iteration.jl")
 include("tensor_kernels.jl")
+include("orbital_interactions.jl")
 include("density_stability.jl")
 include("iteration.jl")
 include("oda.jl")
@@ -15,6 +16,11 @@ include("scf.jl")
 include("reference_density.jl")
 include("plotting.jl")
 include("plotting_diagnostics.jl")
+
+if "--benchmark" in ARGS || "--orbital-interaction-benchmark" in ARGS
+    include(joinpath(@__DIR__, "..", "scripts", "performance", "orbital_interaction_benchmark.jl"))
+    OrbitalInteractionBenchmark.run()
+end
 
 if "--benchmark" in ARGS || "--general-benchmark" in ARGS
     include(joinpath(@__DIR__, "..", "scripts", "performance", "general_benchmark.jl"))

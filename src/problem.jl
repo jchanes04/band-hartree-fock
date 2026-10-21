@@ -179,6 +179,22 @@ struct MomentumConservingInteraction{D} <: AbstractInteraction
     values::Matrix{Float64}
 end
 
+"""
+Real, even density-density potential depending on selected orbital indices.
+Created with `construct_central_interaction` or
+`construct_momentum_conserving_interaction` and `orbital_indices`.
+`values[k,kp,a,b]` stores only the selected orbital states, never spectator indices.
+The vertex conserves each particle's orbital state; orbital coherences are retained
+in exchange. This is not a general four-orbital scattering vertex.
+"""
+struct OrbitalInteraction{F,I<:NamedTuple} <: AbstractInteraction
+    ft_potential::F
+    orbital_indices::I
+    values::Array{Float64,4}
+end
+
+const RealMomentumInteraction = Union{CentralInteraction,MomentumConservingInteraction,OrbitalInteraction}
+
 struct GeneralInteraction <: AbstractInteraction
     tensor::ITensor
 end

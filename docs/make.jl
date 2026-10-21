@@ -7,6 +7,7 @@ makedocs(
     sitename="BandHartreeFock Documentation",
     pages=[
         "Overview" => "index.md",
+        "Orbital interactions and cost" => "interactions.md",
         "API" => [
             "Core" => "core.md",
             "Utils" => "utils.md",

@@ -15,6 +15,8 @@ export
     ProblemSettings,
     HFProblem,
     CentralInteraction,
+    MomentumConservingInteraction,
+    OrbitalInteraction,
     NoInteraction,
     NoHartree,
     NeutralizingBackground,

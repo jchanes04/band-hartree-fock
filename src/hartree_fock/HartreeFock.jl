@@ -4,6 +4,7 @@ using ..BandHartreeFock
 using ..BandHartreeFock:
     CentralInteraction,
     MomentumConservingInteraction,
+    RealMomentumInteraction,
     HFProblem,
     HFResult,
     FullTensor,

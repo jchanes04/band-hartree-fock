@@ -7,7 +7,7 @@ function find_μ end
 function onehots end
 
 """
-    construct_central_interaction(ft_potential::Function, settings::ProblemSettings)
+    construct_central_interaction(ft_potential, settings; orbital_indices=())
 
 Construct an instance of [`CentralInteraction`](@ref) using the specified Fourier-transformed potential.
 
@@ -27,11 +27,20 @@ value at `q=0` when the bare potential is singular. For screened 2D Coulomb:
 ```julia
 ft_potential = q -> 2π * coupling / sqrt(q^2 + screening^2)
 ```
+
+For a density-density potential depending on selected orbital states, pass their
+names, e.g. `orbital_indices=(:iSL,)`. The callback becomes `ft_potential(q,a,b)`,
+where `a` and `b` are NamedTuples containing only these names and 1-based state
+values. For example, `(q,a,b) -> V(q)*exp(-q*d*abs(a.iSL-b.iSL))`.
+The result is an [`OrbitalInteraction`](@ref); unselected indices share its table
+and BLAS batches. The potential must be finite, real, even in q, and symmetric
+under `a,b` exchange. Each particle's orbital state is conserved at the vertex;
+general four-orbital scattering is not represented. See the interaction guide.
 """
 function construct_central_interaction end
 
 """
-    construct_momentum_conserving_interaction(ft_potential::Function, settings::ProblemSettings)
+    construct_momentum_conserving_interaction(ft_potential, settings; orbital_indices=())
 
 Construct an instance of [`MomentumConservingInteraction`](@ref) using the specified Fourier-transformed potential.
 
@@ -42,6 +51,9 @@ lattice interaction with coupling `V` and unit lattice spacing:
 ```julia
 ft_potential = q -> 2V * (cos(q[1]) + cos(q[2]))
 ```
+
+`orbital_indices` has the same meaning as in [`construct_central_interaction`](@ref),
+with callback `ft_potential(q,a,b)` receiving the momentum-transfer vector.
 """
 function construct_momentum_conserving_interaction end
 

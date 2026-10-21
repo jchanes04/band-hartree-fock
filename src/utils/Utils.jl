@@ -19,6 +19,8 @@ using ..BandHartreeFock: ProblemSettings,
     AbstractFullTensor,
     CentralInteraction,
     MomentumConservingInteraction,
+    OrbitalInteraction,
+    RealMomentumInteraction,
     ContinuumDomain,
     LatticeBZ,
     MomentumGrid,
@@ -36,6 +38,7 @@ include("interacting_bands.jl")
 include("interaction_construction.jl")
 include("interaction_workspace.jl")
 include("tensor_construction.jl")
+include("orbital_interaction.jl")
 include("reference_density.jl")
 include("initialization.jl")
 include("symmetry.jl")
