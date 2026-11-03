@@ -1,36 +1,20 @@
-@testset "Berry flux and gauge invariance" begin
-    # A two-band lattice Hamiltonian with a nontrivial occupied-band Chern
-    # number exercises complex eigenstates and periodic boundary plaquettes.
-    domain = LatticeBZ((SVector(2π, 0.0), SVector(0.0, 2π)))
-    grid = construct_parallelogram_grid(domain, (7, 5))
-    orbital = Index(2, "berry orbital")
-    settings = ProblemSettings(iorbs = (orbital = orbital,), momentum_grid = grid, params = nothing)
-    blocks = [begin
-        dx, dy = sin(k[1]), sin(k[2])
-        dz = -1 + cos(k[1]) + cos(k[2])
-        ITensor(ComplexF64[dz dx - im*dy; dx + im*dy -dz], orbital, orbital')
-    end for (_, k) in get_momentum_gridpoints(grid)]
-    problem = HFProblem(hamiltonian = FullTensor{2}(blocks), interaction = NoInteraction(),
-        settings = settings, momentum_structure = UniformMomentum(), hartree_treatment = NoHartree())
-    field = PLOT._berry_field(problem, nothing)
-    @test size(field.matrix) == (5, 7)
-    @test abs(sum(field.values)) ≈ 1.0
-    other = PLOT._berry_field(problem, nothing;
-        band_selection = BHF.Analysis.FixedBandSelection([2]))
-    @test sum(field.values) ≈ -sum(other.values)
-    both = PLOT._berry_field(problem, nothing;
-        band_selection = BHF.Analysis.FixedBandSelection([1, 2]))
-    @test all(abs.(both.values) .< 1e-12)
-    samples = PLOT._band_samples(problem)
+@testset "Complex band coloring" begin
+    problem = chern_test_problem()
+    orbital = problem.settings.iorbs.orbital
+    grid = problem.settings.momentum_grid
     operator = ITensor(ComplexF64[0 -im; im 0], orbital, orbital')
     colored = PLOT._band_samples(problem; band_color_operator = operator)
     expected_color = [-sin(k[2]) / sqrt(sin(k[1])^2 + sin(k[2])^2 +
         (-1 + cos(k[1]) + cos(k[2]))^2) for (_, k) in get_momentum_gridpoints(grid)]
     @test colored.C[:, 1] ≈ expected_color
-    frames = PLOT._berry_frames(problem, nothing, samples, [1])
-    gauged = [frame * cis(0.37i) for (i, frame) in enumerate(frames)]
-    @test PLOT._berry_flux(frames, (1, 2, 9, 8)) ≈ PLOT._berry_flux(gauged, (1, 2, 9, 8))
-    @test isnan(PLOT._berry_flux([zeros(ComplexF64, 2, 1), ones(ComplexF64, 2, 1)], (1, 2)))
+    solver = SolverSettings(method = HF.FetchPreload(), key = :berry_plot)
+    inverted = FullTensor{2}([-block for block in problem.hamiltonian.tensors])
+    problem.cache.interacting_bands[solver.key] = diagonalize_hamiltonian(problem, inverted)
+    for arguments in ((problem,), (problem, solver))
+        field = compute_berry_curvature(arguments...)
+        plt = plot_simple_berry_curvature(arguments...)
+        @test plt.series_list[1][:z].surf ≈ field.matrix
+    end
 end
 
 @testset "Interpolation support" begin

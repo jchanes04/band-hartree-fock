@@ -102,7 +102,7 @@ end
         @test series[:x] .+ 2series[:y] ≈ fill(0.1, length(series[:x]))
         @test (first(series[:x]), first(series[:y])) != (last(series[:x]), last(series[:y]))
     end
-    field = PLOT._berry_field(problem, nothing)
+    field = BHF.Analysis.compute_berry_curvature(problem)
     @test all(iszero, field.values)
 end
 

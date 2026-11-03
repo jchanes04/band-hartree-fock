@@ -2,31 +2,9 @@ using Plots, ITensors, LinearAlgebra, StaticArrays, NaturalNeighbours
 using LazySets: convex_hull, VPolygon
 using .Utils
 using .HartreeFock: SolverSettings, get_interacting_bands
-using .Analysis: BandSelection, FixedBandSelection, compute_multiplet_indices
-using ..BandHartreeFock: ParallelogramGrid, NoInteraction
-
-# The bare Hamiltonian always lives on the original grid. Only RBZ displays
-# diagonalize its folded blocks; bare unfolded displays retain orbital bands.
-function _plot_spectrum(problem, solver_settings = nothing; reduced = false)
-    folded = problem.momentum_structure isa FoldedMomentum
-    if folded && (solver_settings === nothing || problem.interaction isa NoInteraction)
-        if reduced || solver_settings !== nothing
-            energies, states, _ = diagonalize_folded_hamiltonian(
-                problem, fold_full_tensor(problem, problem.hamiltonian))
-            return energies, states
-        end
-    end
-    return solver_settings === nothing ? get_noninteracting_bands(problem) :
-        get_interacting_bands(problem, solver_settings)
-end
-
-function _check_bands(energies, band_nums)
-    max_band = maximum(length, energies)
-    bands = band_nums === nothing ? collect(1:max_band) : collect(band_nums)
-    all(b -> 1 <= b <= max_band, bands) ||
-        throw(ArgumentError("Requested bands must lie between 1 and $max_band."))
-    return bands
-end
+using .Analysis: BandSelection, FixedBandSelection, compute_berry_curvature,
+    _band_spectrum, _band_data, _check_bands, _sample_triangles
+using ..BandHartreeFock: ParallelogramGrid
 
 function _check_color_operator(problem, operator)
     operator === nothing && return
@@ -48,12 +26,11 @@ end
 function _band_samples(problem, solver_settings = nothing;
     unfolded::Bool = false, band_color_operator = nothing)
     _check_color_operator(problem, band_color_operator)
+    data = _band_data(problem, solver_settings; unfolded)
+    (; points, energies, states, reduced, weighted) = data
     folded = problem.momentum_structure isa FoldedMomentum
-    reduced = folded && !unfolded
-    component = folded && unfolded && solver_settings !== nothing
-    energies, states = _plot_spectrum(problem, solver_settings; reduced)
+    component = weighted
     gridpoints = collect(get_momentum_gridpoints(problem.settings.momentum_grid))
-    points = reduced ? get_RBZ_points(problem) : last.(gridpoints)
     nb = maximum(length, energies)
     E = fill(NaN, length(points), nb)
     W = zeros(length(points), nb)
