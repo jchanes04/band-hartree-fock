@@ -19,6 +19,7 @@ include("plotting.jl")
 include("plotting_diagnostics.jl")
 include("public_api.jl")
 include("noninteracting_cache.jl")
+include("energy.jl")
 
 if "--benchmark" in ARGS || "--orbital-interaction-benchmark" in ARGS
     include(joinpath(@__DIR__, "..", "scripts", "performance", "orbital_interaction_benchmark.jl"))

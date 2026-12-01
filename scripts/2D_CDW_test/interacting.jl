@@ -1,4 +1,4 @@
-using LinearAlgebra, ITensors, Parameters, Plots, PlotlyJS
+using LinearAlgebra, ITensors, Parameters, Plots
 include("problem_defs.jl")
 
 using BandHartreeFock
@@ -9,7 +9,7 @@ using BandHartreeFock.OrderParameters
 
 println("Done compiling!")
 
-plotlyjs()
+gr()
 
 num_k_points = (16, 16)
 
