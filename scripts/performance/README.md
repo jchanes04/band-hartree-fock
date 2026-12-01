@@ -14,6 +14,20 @@ julia --project=. scripts/performance/diis_benchmark.jl
 julia --project=. scripts/performance/scf_benchmark.jl
 ```
 
+For a standalone density-stability comparison (Julia standard libraries only):
+
+```sh
+julia --startup-file=no scripts/performance/density_stability.jl
+```
+
+This compares MRRR with a general density product against divide-and-conquer
+with a Hermitian Gram product on evenly spaced and clustered spectra up to
+884 states. It reports the minimum of three warmed eigen/reconstruction timings,
+eigenvector orthogonality, density occupation bounds, and particle-count error.
+The diagnostic eigensolves and matrix checks are outside the timed operations.
+BLAS uses one thread for reproducibility. Timings depend on spectrum and backend;
+this is not a guarantee of solver speedup on every model.
+
 Run the correctness suite followed by all four benchmarks:
 
 ```sh
@@ -87,3 +101,17 @@ SCFBenchmark.run(layers = 2, states = 4, repeats = 1)
 Historical audit prototypes and raw timing logs are excluded from the maintained
 benchmarks. Generate fresh results with these scripts when comparing revisions;
 older DIIS measurements predate the thermal-residual convergence corrections.
+
+## Selected orbital dependence
+
+Run `julia --project=. scripts/performance/orbital_interaction_benchmark.jl` to
+hold 16 total orbital states and 331 momenta fixed while selecting 1, 2, 4, 8,
+or 16 interaction-dependent states. This reports warmed median Fock, Hartree,
+and multiplication-only times, plus setup time and table memory. The script
+checks exchange coefficients against direct sums and defaults to one BLAS thread.
+It restores the prior BLAS thread count on exit. Use
+`--orbital-interaction-benchmark` with `test/runtests.jl` to run it after tests.
+The full `--benchmark` flag includes this group too. See
+[`docs/src/interactions.md`](../../docs/src/interactions.md) for the API, physical
+conventions and scaling model. For smaller runs, include the script and call
+`OrbitalInteractionBenchmark.run(layers=5,repeats=3)`.

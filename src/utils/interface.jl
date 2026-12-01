@@ -1,5 +1,21 @@
 function compute_noninteracting_spectrum_at_k end
+"""
+    get_noninteracting_spectrum_at_k(problem, ik_vals::NTuple)
+
+Return sorted eigenvalues of the bare Hamiltonian at original-grid index
+`ik_vals`, caching the result. Parallelogram grids use one index per dimension;
+triangular grids use `(i,)`. Invalid grid indices raise `BoundsError`.
+"""
 function get_noninteracting_spectrum_at_k end
+
+"""
+    get_noninteracting_state_at_k(problem, ik_vals::NTuple)
+
+Return cached bare-Hamiltonian eigenvectors at original-grid index `ik_vals`.
+The returned ITensor has indices `(iorbs..., iband)`, with bands ordered by
+increasing energy. Invalid grid indices raise `BoundsError`.
+"""
+function get_noninteracting_state_at_k end
 function diagonalize_hamiltonian end
 function n_F end
 function expected_filling end
@@ -122,7 +138,10 @@ Creates a function which rotates a tensor represented using a `TriangularGrid` b
 
 This function only acts to rotate the momentum grid. Typically, the grid rotation caused by spatial rotations is accompanied by a unitary action on the basis states, which this function does not capture. 
 
-Returns a function of the form `rotate(tens::ITensor)`. The input `tens` must be a tensor with full indices represented on the same triangular momentum grid that is defined in `problem`.
+Returns `rotate(tens::FullTensor)` for a uniform-momentum problem. The input
+must contain one orbital operator block per point of the problem's triangular
+grid. The rotation is active: each block moves to its rotated momentum point.
+Returned blocks are independent copies of the input.
 """
 function create_C3_grid_rotation end
 
@@ -133,7 +152,10 @@ Creates a function which rotates a tensor represented using a `TriangularGrid` b
     
 This function only acts to rotate the momentum grid. Typically, the grid rotation caused by spatial rotations is accompanied by a unitary action on the basis states, which this function does not capture.
 
-Returns a function of the form `rotate(tens::ITensor)`. The input `tens` must be a tensor with full indices represented on the same triangular momentum grid that is defined in `problem`.
+Returns `rotate(tens::FullTensor)` for a uniform-momentum problem. The input
+must contain one orbital operator block per point of the problem's triangular
+grid. The rotation is active: each block moves to its rotated momentum point.
+Returned blocks are independent copies of the input.
 """
 function create_C6_grid_rotation end
 
@@ -144,7 +166,10 @@ Creates a function which projects a given state onto the subspace of threefold r
     
 This function takes into account the rotation of the momentum grid as well as the unitary operator applied to the basis states through `orbital_operator`. 
 
-Returns a function of the form `project(tens::ITensor)`. The input `tens` must be a tensor with full indices represented on the same triangular momentum grid that is defined in `problem`.
+Returns `project(tens::FullTensor)` for a uniform-momentum triangular-grid
+problem. Averages all three actions `rho -> U * rotate(rho) * U'`. The orbital
+operator must be unitary and its third power must be a global phase times the
+identity. The input is not mutated.
 """
 function create_C3_projection end
 
@@ -155,7 +180,10 @@ Creates a function which projects a given state onto the subspace of sixfold rot
     
 This function takes into account the rotation of the momentum grid as well as the unitary operator applied to the basis states through `orbital_operator`. 
 
-Returns a function of the form `project(tens::ITensor)`. The input `tens` must be a tensor with full indices represented on the same triangular momentum grid that is defined in `problem`.
+Returns `project(tens::FullTensor)` for a uniform-momentum triangular-grid
+problem. Averages all six actions `rho -> U * rotate(rho) * U'`. The orbital
+operator must be unitary and its sixth power must be a global phase times the
+identity. The input is not mutated.
 """
 function create_C6_projection end
 
@@ -191,26 +219,40 @@ The `settings` parameter is used to identify which indices of the tensor are mom
 function trace_full_tensor end
 
 """
-    get_noninteracting_bands(problem::HFProblem)
+    get_noninteracting_bands(problem::HFProblem; folded=nothing)
 
 Fetches the energy spectrum and eigenstates of the noninteracting Hamiltonian of the given `problem`.
 
-The result from the problem cache is returned if it exists, otherwise the Hamiltonian is diagonalized to obtain the result.
+The default representation follows `problem.momentum_structure`: original-grid
+bands for `UniformMomentum`, reduced-zone bands for `FoldedMomentum`. Set
+`folded=false` to request original-grid bands explicitly, including for folded
+problems, or `folded=true` to request reduced-zone bands. The latter requires a
+`FoldedMomentum` problem with ordering vectors. `folded=nothing` uses the default.
+
+Each representation has its own cache entry, so alternating requests does not
+change either cached eigensystem or the meaning of subsequent default calls.
 
 Returns a tuple with first entry `energies::Vector{Vector{Float64}}` containing the energy spectrum and second entry `eigenstates::Vector{ITensor}` containing the eigenstates of the tensors. The energy values are accessed by `energies[k_idx][band]`. The eigenstates are indexed by `(iorbs..., iband)` where `iband` values are ordered by increasing energy.
 
-For folded problems, the momentum indices are in the reduced BZ, and the eigenstates have an extra index `ifold` which encodes the folding sector (note that mappings from `ifold_val`` => folding sector depend on the `kr_idx` value).
+For folded outputs, the blocks are in the reduced BZ, and the eigenstates have
+an extra local index `ifold` encoding the folding sector. Original-grid outputs
+have no folding index, even when the problem uses `FoldedMomentum`.
 """
 function get_noninteracting_bands end
 
 """
-    get_noninteracting_state(problem::HFProblem; [filling_frac::Real], [μ0::Real], [temperature::Real])
+    get_noninteracting_state(problem::HFProblem; filling_frac=nothing, μ0=nothing,
+        temperature=nothing, folded=nothing)
 
 Fetches the noninteracting ground state `ρ` corresponding to a given filling or chemical potential.
 
 Exactly one of `filling_frac`, `μ0` should be specified. The temperature parameter is used to partially occupy eigenstates which are very close to the chemical potential, which is especially recommended for stability in metallic systems.
 
-Returns the noninteracting ground state `ρ` as an ITensor with full indices.
+The default representation follows the problem's momentum structure, as in
+[`get_noninteracting_bands`](@ref). `folded=false` returns an original-grid
+`FullTensor`; `folded=true` returns a `FullFoldedTensor` and requires a
+`FoldedMomentum` problem. For the bare Hamiltonian these represent the same
+physical density; choosing either output does not overwrite the other band cache.
 """
 function get_noninteracting_state end
 
@@ -222,7 +264,8 @@ Interpolates a value onto a target point using its values at vertices of a trian
 function interpolate_triangular_grid end
 
 """
-    build_full_tensor(momentum_grid, block_fn) -> FullTensor
+    build_full_tensor(block_fn, momentum_grid_or_settings) -> FullTensor
+    build_full_tensor(momentum_grid_or_settings, block_fn) -> FullTensor
 
 Construct a `FullTensor` block-by-block over the momentum grid.
 
@@ -234,7 +277,10 @@ for each `(ik_vals, k)` returned by
 
     get_momentum_gridpoints(momentum_grid)
 
-and must return the `ITensor` corresponding to that momentum block.
+and must return the `ITensor` corresponding to that momentum block. A callback
+accepting a single tuple `(k, ik_vals)` is also supported. If both signatures
+are applicable, the two-argument form is used. Function-first arguments allow
+Julia's `do` syntax, e.g. `build_full_tensor(grid) do (k, ik_vals) ... end`.
 
 The resulting `FullTensor` stores its blocks in the same order as `get_momentum_gridpoints(momentum_grid)`.
 """

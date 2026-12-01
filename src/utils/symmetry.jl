@@ -1,159 +1,77 @@
 function rotate_C6_triangular_index(ik_val::Int)
-    if ik_val == 1
-        return 1
-    end
-
-    # The rightmost (first) index in this hexagon
-    hex_start_index = 6 * fld(ik_val - 2, 6) + 1
-    hex_position = rem(ik_val - 2, 6) + 1
-    return hex_start_index + mod1(hex_position + 1, 6)
-end
-
-function create_C6_grid_rotation(problem::HFProblem{D, N, MG}) where {D, N, MG <: TriangularGrid}
-    function result(ρ::ITensor)
-        @unpack iorbs, momentum_grid = problem.settings
-        
-        ρ_transformed = ITensor(inds(ρ)...)
-        ik, = get_momentum_indices(momentum_grid)
-        iorbs_p = map(prime, iorbs)
-
-        for ik_val in eachval(ik)
-            for iorbs_vals in Iterators.product(map(eachval, values(iorbs))...),
-                iorbs_valsp in Iterators.product(map(eachval, values(iorbs_p))...)
-
-                new_ik_val = rotate_C6_triangular_index(ik_val)
-                ρ_transformed[
-                    [
-                        iorb => iorb_val for (iorb, iorb_val) in zip(values(iorbs), iorbs_vals)
-                    ]...,
-                    [
-                        iorbp => iorb_valp for (iorbp, iorb_valp) in zip(values(iorbs_p), iorbs_valsp)
-                    ]...,
-                    ik => new_ik_val
-                ] = ρ[
-                    [
-                        iorb => iorb_val for (iorb, iorb_val) in zip(values(iorbs), iorbs_vals)
-                    ]...,
-                    [
-                        iorbp => iorb_valp for (iorbp, iorb_valp) in zip(values(iorbs_p), iorbs_valsp)
-                    ]...,
-                    ik => ik_val
-                ]
-            end
-        end
-
-        return ρ_transformed
-    end
-
-    return result
-end
-
-function create_C6_projection(problem::HFProblem{D, N, MG}, orbital_operator::ITensor) where {D, N, MG <: TriangularGrid}
-    @unpack iorbs, momentum_grid = problem.settings
-    momentum_indices = get_momentum_indices(momentum_grid)
-    momentum_indices_p = map(prime, momentum_indices)
-
-    iorbs_p = map(prime, iorbs)
-    iorbs_pp = map(prime, iorbs_p)
-    iorbs_ppp = map(prime, iorbs_pp)
-
-    rotate_C6_grid = create_C6_grid_rotation(problem)
-
-    function result(ρ::ITensor)
-        ρ_rotated = rotate_C6_grid(ρ)
-        ρ_swapped = replaceinds(swapprime(ρ_rotated, 0 => 1), momentum_indices_p, momentum_indices)
-        U1 = replaceinds(orbital_operator, (iorbs...,), (iorbs_pp...,))
-        U2_dag = conj(replaceinds(orbital_operator, (iorbs..., iorbs_p...), (iorbs_ppp..., iorbs...)))
-        ρ_transformed = replaceinds(U1 * ρ_swapped * U2_dag, (iorbs_pp..., iorbs_ppp...), (iorbs..., iorbs_p...))
-
-        ρ_rotated2 = rotate_C6_grid(ρ_rotated)
-        ρ_swapped = replaceinds(swapprime(ρ_rotated2, 0 => 1), momentum_indices_p, momentum_indices)
-        U1 = replaceinds(orbital_operator, (iorbs...,), (iorbs_pp...,))
-        U2_dag = conj(replaceinds(orbital_operator, (iorbs..., iorbs_p...), (iorbs_ppp..., iorbs...)))
-        ρ_transformed2 = replaceinds(U1 * ρ_swapped * U2_dag, (iorbs_pp..., iorbs_ppp...), (iorbs..., iorbs_p...))
-
-        return (ρ + ρ_transformed + ρ_transformed2) / 3
-    end
-
-    return result
+    ik_val == 1 && return 1
+    group_start = 6 * fld(ik_val - 2, 6) + 1
+    return group_start + mod1(rem(ik_val - 2, 6) + 2, 6)
 end
 
 function rotate_C3_triangular_index(ik_val::Int)
-    if ik_val == 1
-        return 1
-    end
-
-    # The rightmost (first) index in this hexagon
-    hex_start_index = 6 * fld(ik_val - 2, 6) + 1
-    hex_position = rem(ik_val - 2, 6) + 1
-    return hex_start_index + mod1(hex_position + 2, 6)
+    ik_val == 1 && return 1
+    group_start = 6 * fld(ik_val - 2, 6) + 1
+    return group_start + mod1(rem(ik_val - 2, 6) + 3, 6)
 end
 
-function create_C3_grid_rotation(problem::HFProblem{D, N, MG}) where {D, N, MG <: TriangularGrid}
-    function result(ρ::ITensor)
-        @unpack iorbs, momentum_grid = problem.settings
-        
-        ρ_transformed = ITensor(inds(ρ)...)
-        ik, = get_momentum_indices(momentum_grid)
-        iorbs_p = map(prime, iorbs)
-
-        for ik_val in eachval(ik)
-            for iorbs_vals in Iterators.product(map(eachval, values(iorbs))...),
-                iorbs_valsp in Iterators.product(map(eachval, values(iorbs_p))...)
-
-                new_ik_val = rotate_C3_triangular_index(ik_val)
-                ρ_transformed[
-                    [
-                        iorb => iorb_val for (iorb, iorb_val) in zip(values(iorbs), iorbs_vals)
-                    ]...,
-                    [
-                        iorbp => iorb_valp for (iorbp, iorb_valp) in zip(values(iorbs_p), iorbs_valsp)
-                    ]...,
-                    ik => new_ik_val
-                ] = ρ[
-                    [
-                        iorb => iorb_val for (iorb, iorb_val) in zip(values(iorbs), iorbs_vals)
-                    ]...,
-                    [
-                        iorbp => iorb_valp for (iorbp, iorb_valp) in zip(values(iorbs_p), iorbs_valsp)
-                    ]...,
-                    ik => ik_val
-                ]
-            end
+# An active rotation moves each source block to the rotated momentum point.
+function _create_grid_rotation(problem::HFProblem, rotate_index)
+    count = get_num_gridpoints(problem.settings.momentum_grid)
+    destinations = rotate_index.(1:count)
+    return function (rho::FullTensor{N}) where N
+        length(rho.tensors) == count || throw(DimensionMismatch("Density/grid block counts differ."))
+        blocks = Vector{ITensor}(undef, count)
+        for source in 1:count
+            blocks[destinations[source]] = copy(rho.tensors[source])
         end
-
-        return ρ_transformed
+        return FullTensor{N}(blocks)
     end
-
-    return result
 end
 
-function create_C3_projection(problem::HFProblem{D, N, MG}, orbital_operator::ITensor) where {D, N, MG <: TriangularGrid}
-    @unpack iorbs, momentum_grid = problem.settings
-    momentum_indices = get_momentum_indices(momentum_grid)
-    momentum_indices_p = map(prime, momentum_indices)
+function create_C6_grid_rotation(
+    problem::HFProblem{D, N, MG, P, HT, MS}
+) where {D, N, MG <: TriangularGrid, P, HT, MS <: UniformMomentum}
+    return _create_grid_rotation(problem, rotate_C6_triangular_index)
+end
 
-    iorbs_p = map(prime, iorbs)
-    iorbs_pp = map(prime, iorbs_p)
-    iorbs_ppp = map(prime, iorbs_pp)
+function create_C3_grid_rotation(
+    problem::HFProblem{D, N, MG, P, HT, MS}
+) where {D, N, MG <: TriangularGrid, P, HT, MS <: UniformMomentum}
+    return _create_grid_rotation(problem, rotate_C3_triangular_index)
+end
 
-    rotate_C3_grid = create_C3_grid_rotation(problem)
+# Conjugate orbital matrices without changing the momentum representation.
+function _transform_orbitals(rho::FullTensor{N}, operator::ITensor) where N
+    adjoint_operator = _dag_operator_block(operator)
+    blocks = [_multiply_operator_blocks(operator,
+        _multiply_operator_blocks(block, adjoint_operator)) for block in rho.tensors]
+    return FullTensor{N}(blocks)
+end
 
-    function result(ρ::ITensor)
-        ρ_rotated = rotate_C3_grid(ρ)
-        ρ_swapped = replaceinds(swapprime(ρ_rotated, 0 => 1), momentum_indices_p, momentum_indices)
-        U1 = replaceinds(orbital_operator, (iorbs...,), (iorbs_pp...,))
-        U2_dag = conj(replaceinds(orbital_operator, (iorbs..., iorbs_p...), (iorbs_ppp..., iorbs...)))
-        ρ_transformed = replaceinds(U1 * ρ_swapped * U2_dag, (iorbs_pp..., iorbs_ppp...), (iorbs..., iorbs_p...))
-
-        ρ_rotated2 = rotate_C3_grid(ρ_rotated)
-        ρ_swapped = replaceinds(swapprime(ρ_rotated2, 0 => 1), momentum_indices_p, momentum_indices)
-        U1 = replaceinds(orbital_operator, (iorbs...,), (iorbs_pp...,))
-        U2_dag = conj(replaceinds(orbital_operator, (iorbs..., iorbs_p...), (iorbs_ppp..., iorbs...)))
-        ρ_transformed2 = replaceinds(U1 * ρ_swapped * U2_dag, (iorbs_pp..., iorbs_ppp...), (iorbs..., iorbs_p...))
-
-        return (ρ + ρ_transformed + ρ_transformed2) / 3
+function _create_rotation_projection(problem::HFProblem, operator::ITensor, rotate, order::Int)
+    rows = Tuple(values(problem.settings.iorbs))
+    matrix = _operator_matrix(operator, rows)
+    isapprox(matrix' * matrix, I; atol=1e-12, rtol=1e-10) ||
+        throw(ArgumentError("The orbital rotation operator must be unitary."))
+    # A projective representation may close up to a global phase (e.g. spin 1/2).
+    closure = matrix^order
+    isapprox(closure, closure[1, 1] * I; atol=1e-12, rtol=1e-10) ||
+        throw(ArgumentError("The orbital rotation must close up to a phase after $order applications."))
+    return function (rho::FullTensor)
+        total = rho
+        rotated = rho
+        for _ in 1:order-1
+            rotated = _transform_orbitals(rotate(rotated), operator)
+            total = total + rotated
+        end
+        return (1 / order) * total
     end
+end
 
-    return result
+function create_C3_projection(
+    problem::HFProblem{D, N, MG, P, HT, MS}, orbital_operator::ITensor
+) where {D, N, MG <: TriangularGrid, P, HT, MS <: UniformMomentum}
+    return _create_rotation_projection(problem, orbital_operator, create_C3_grid_rotation(problem), 3)
+end
+
+function create_C6_projection(
+    problem::HFProblem{D, N, MG, P, HT, MS}, orbital_operator::ITensor
+) where {D, N, MG <: TriangularGrid, P, HT, MS <: UniformMomentum}
+    return _create_rotation_projection(problem, orbital_operator, create_C6_grid_rotation(problem), 6)
 end

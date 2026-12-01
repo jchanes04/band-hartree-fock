@@ -146,7 +146,12 @@ mutable struct HFCache{D, N, N_fold, TensType <: AbstractFullTensor}
     momentum_folding::Union{MomentumFolding{D, N, N_fold}, Nothing}
     noninteracting_spectrum_at_k::Dict{NTuple{N, Int}, Vector{Float64}}
     noninteracting_state_at_k::Dict{NTuple{N, Int}, ITensor}
+    # Original-grid and reduced-zone eigensystems must never share an entry.
     noninteracting_bands::Union{
+        Tuple{Vector{Vector{Float64}}, Vector{ITensor}},
+        Nothing
+    }
+    folded_noninteracting_bands::Union{
         Tuple{Vector{Vector{Float64}}, Vector{ITensor}},
         Nothing
     }
@@ -303,6 +308,7 @@ function HFProblem(;
         Dict{NTuple{N, Int}, Vector{Float64}}(), # noninteracting_spectrum_at_k
         Dict{NTuple{N, Int}, ITensor}(), # noninteracting_state_at_k
         nothing, # noninteracting_bands
+        nothing, # folded_noninteracting_bands
         Dict{
             Symbol,
             Union{

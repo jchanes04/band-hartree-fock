@@ -43,7 +43,7 @@ function read_density_matrix(
 )
     group = parent[name]
 
-    tensor_type = read(group, "type", String)
+    tensor_type = read(group, "type")
     num_blocks = read(group, "num_blocks")
 
     blocks_group = group["blocks"]
@@ -79,7 +79,7 @@ function read_density_matrix(
 }
     group = parent[name]
 
-    tensor_type = read(group, "type", String)
+    tensor_type = read(group, "type")
 
     tensor_type == "FullTensor" || throw(ArgumentError(
         "Expected a FullTensor, but file contains `$tensor_type`."
@@ -95,7 +95,7 @@ function read_density_matrix(
         ]
     )
 
-    return replace_ρ_indices_by_tag(problem, ρ)
+    return BandHartreeFock.HartreeFock.replace_ρ_indices_by_tag(problem, ρ)
 end
 
 function read_density_matrix(
@@ -109,7 +109,7 @@ function read_density_matrix(
 }
     group = parent[name]
 
-    tensor_type = read(group, "type", String)
+    tensor_type = read(group, "type")
 
     tensor_type == "FullFoldedTensor" || throw(ArgumentError(
         "Expected a FullFoldedTensor, but file contains `$tensor_type`."
@@ -125,7 +125,7 @@ function read_density_matrix(
         ]
     )
 
-    return replace_ρ_indices_by_tag(problem, ρ)
+    return BandHartreeFock.HartreeFock.replace_ρ_indices_by_tag(problem, ρ)
 end
 
 function save_solution(

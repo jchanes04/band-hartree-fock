@@ -252,7 +252,8 @@ function build_full_tensor(
     tensors = Vector{ITensor}(undef, length(gridpoints))
 
     for (i, (ik_vals, k)) in enumerate(gridpoints)
-        tensors[i] = block_fn((k, ik_vals))
+        tensors[i] = applicable(block_fn, k, ik_vals) ?
+            block_fn(k, ik_vals) : block_fn((k, ik_vals))
     end
 
     return FullTensor{N}(tensors)
@@ -262,5 +263,10 @@ function build_full_tensor(
     block_fn::F,
     settings::ProblemSettings
 ) where {F}
-    return build_full_tensor(settings.momentum_grid, block_fn)
+    return build_full_tensor(block_fn, settings.momentum_grid)
 end
+
+build_full_tensor(momentum_grid::MomentumGrid, block_fn::Function) =
+    build_full_tensor(block_fn, momentum_grid)
+build_full_tensor(settings::ProblemSettings, block_fn::Function) =
+    build_full_tensor(block_fn, settings)

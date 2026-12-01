@@ -53,13 +53,28 @@ function _density_block(
     return ITensor(reshape(density_matrix,row_dims...,row_dims...),irows...,prime.(irows)...)
 end
 
-# Reconstruct uniform density blocks from eigenvectors and band occupations.
+"""
+    construct_density_matrix_tensor(problem, wavefunctions, occupations; folded=nothing)
+
+Reconstruct density blocks in the representation of the supplied eigenvectors.
+The default follows the problem's momentum structure. Set `folded=false` to
+construct an original-grid `FullTensor` even for a folded problem, or
+`folded=true` for a `FullFoldedTensor`. Folding requires a `FoldedMomentum`
+problem. The eigenvectors and occupations must use the requested representation.
+"""
 function construct_density_matrix_tensor(
-    problem::HFProblem{D,N,MG,P,HT,MS}, wavefunctions::Vector{ITensor}, occupations::Vector{Vector{Float64}}
-) where {
-    D,N,MG,P,HT,
-    MS <: UniformMomentum
-}
+    problem::HFProblem, wavefunctions::Vector{ITensor}, occupations::Vector{Vector{Float64}};
+    folded::Union{Bool, Nothing}=nothing
+)
+    structure = _fetch_folded(problem, folded) ? problem.momentum_structure : UniformMomentum()
+    return _construct_density_matrix_tensor(problem, wavefunctions, occupations, structure)
+end
+
+# Reconstruct uniform density blocks from eigenvectors and band occupations.
+function _construct_density_matrix_tensor(
+    problem::HFProblem{D,N}, wavefunctions::Vector{ITensor}, occupations::Vector{Vector{Float64}},
+    ::UniformMomentum
+) where {D,N}
     num_momenta = get_num_gridpoints(problem.settings.momentum_grid)
     length(wavefunctions) == length(occupations) == num_momenta || throw(DimensionMismatch("Wavefunction/occupation/momentum block counts differ."))
 
@@ -73,12 +88,10 @@ function construct_density_matrix_tensor(
 end
 
 # Reconstruct folded density blocks while reusing buffers for each block size.
-function construct_density_matrix_tensor(
-    problem::HFProblem{D,N,MG,P,HT,MS}, wavefunctions::Vector{ITensor}, occupations::Vector{Vector{Float64}}
-) where {
-    D,N,MG,P,HT,
-    MS <: FoldedMomentum
-}
+function _construct_density_matrix_tensor(
+    problem::HFProblem, wavefunctions::Vector{ITensor}, occupations::Vector{Vector{Float64}},
+    ::FoldedMomentum
+)
     folding_indices = get_folding_indices(problem)
     length(wavefunctions) == length(occupations) == length(folding_indices) || throw(DimensionMismatch("Wavefunction/occupation/RBZ block counts differ."))
 

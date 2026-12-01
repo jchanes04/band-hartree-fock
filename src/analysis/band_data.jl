@@ -4,12 +4,10 @@ function _band_spectrum(problem, solver_settings = nothing; reduced = false)
     folded = problem.momentum_structure isa FoldedMomentum
     if folded && (solver_settings === nothing || problem.interaction isa NoInteraction)
         if reduced || solver_settings !== nothing
-            energies, states, _ = diagonalize_folded_hamiltonian(
-                problem, fold_full_tensor(problem, problem.hamiltonian))
-            return energies, states
+            return get_noninteracting_bands(problem; folded=true)
         end
     end
-    return solver_settings === nothing ? get_noninteracting_bands(problem) :
+    return solver_settings === nothing ? get_noninteracting_bands(problem; folded=false) :
         get_interacting_bands(problem, solver_settings)
 end
 
