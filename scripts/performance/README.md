@@ -28,16 +28,14 @@ The diagnostic eigensolves and matrix checks are outside the timed operations.
 BLAS uses one thread for reproducibility. Timings depend on spectrum and backend;
 this is not a guarantee of solver speedup on every model.
 
-Run the correctness suite followed by all four benchmarks:
+Run the correctness suite separately:
 
 ```sh
-julia --project=. test/runtests.jl --benchmark
+julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-Use `--general-benchmark`, `--oda-benchmark`, `--diis-benchmark`, or
-`--scf-benchmark` to select individual groups. The previous `--scf-diis-benchmark`
-flag still selects both SCF and DIIS. Without benchmark flags, the test suite
-does not load or run benchmarks. To reduce
+Benchmarks use the standalone commands above and are not part of `Pkg.test()`.
+To reduce
 garbage collector memory pressure, optionally add `--heap-size-hint=2G` to Julia's
 options before the script path.
 
@@ -51,8 +49,8 @@ Package loading and compilation of the warmed operation are excluded. Each
 benchmark prints its Julia version, BLAS configuration, thread counts, CPU, and
 problem dimensions. Keep those details with any results you compare.
 Use the same heap hint across comparisons; an overly small hint can make garbage
-collection dominate. For timing comparisons, prefer the standalone commands: the
-combined test run retains compiled test code and can create more memory pressure.
+collection dominate. Run each benchmark in its own Julia process for comparable
+compilation and memory conditions.
 
 The general benchmark checks Fock against a workspace-independent dense contraction,
 then measures standalone and reused-workspace Fock and initialization with and
@@ -109,9 +107,7 @@ hold 16 total orbital states and 331 momenta fixed while selecting 1, 2, 4, 8,
 or 16 interaction-dependent states. This reports warmed median Fock, Hartree,
 and multiplication-only times, plus setup time and table memory. The script
 checks exchange coefficients against direct sums and defaults to one BLAS thread.
-It restores the prior BLAS thread count on exit. Use
-`--orbital-interaction-benchmark` with `test/runtests.jl` to run it after tests.
-The full `--benchmark` flag includes this group too. See
+It restores the prior BLAS thread count on exit. See
 [`docs/src/interactions.md`](../../docs/src/interactions.md) for the API, physical
 conventions and scaling model. For smaller runs, include the script and call
 `OrbitalInteractionBenchmark.run(layers=5,repeats=3)`.

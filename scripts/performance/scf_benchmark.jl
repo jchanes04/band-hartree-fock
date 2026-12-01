@@ -20,7 +20,7 @@ end
 
 end
 
-# Including the script defines its benchmark without running it; tests call it explicitly.
+# Including the script defines its benchmark without running it.
 if abspath(PROGRAM_FILE) == @__FILE__
     SCFBenchmark.run()
 end

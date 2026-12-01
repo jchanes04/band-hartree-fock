@@ -29,7 +29,7 @@ calls can reuse a solved state.
 
 ## Getting started
 
-Clone the repository, then run these commands from its root:
+Use Julia 1.11 or later. Clone the repository, then run these commands from its root:
 
 ```sh
 julia --project=. -e 'using Pkg; Pkg.instantiate()'

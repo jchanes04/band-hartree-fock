@@ -156,81 +156,60 @@ function reference_interactions(problem::HFProblem, ρ::BHF.AbstractFullTensor; 
     return FullFoldedTensor(tensors = hartree_blocks), FullFoldedTensor(tensors = fock_blocks)
 end
 
-# Compute an independent dense trace product over physical operator blocks.
-function trace_product(left::BHF.AbstractFullTensor, right::BHF.AbstractFullTensor)
-    return sum(zip(left.tensors, right.tensors)) do (left_block, right_block)
-        irows = U._operator_row_inds(left_block)
-        real(tr(U._operator_matrix(left_block, irows) * U._operator_matrix(right_block, irows)))
+# Dense views for independent checks, without solver workspaces or packing plans.
+operator_rows(block) = Tuple(i for i in inds(block) if plev(i) == 0)
+function operator_matrix(block, rows=operator_rows(block))
+    dims = map(dim, rows)
+    return reshape(Array(block, rows..., prime.(rows)...), prod(dims), prod(dims))
+end
+
+density_trace(rho) = real(sum(block -> tr(operator_matrix(block)), rho.tensors))
+
+function copy_problem(base; hamiltonian=base.hamiltonian, interaction=base.interaction,
+    hartree=base.hartree_treatment, reference_density=nothing)
+    return HFProblem(; hamiltonian, interaction, settings=base.settings,
+        hartree_treatment=hartree, momentum_structure=base.momentum_structure, reference_density)
+end
+
+function test_method(solver, seed; kwargs...)
+    solver == :SCF && return NaiveSCF(; ρ0=seed, mix_frac=0.6, kwargs...)
+    solver == :ODA && return ODAMethod(; ρ0=seed, kwargs...)
+    return DIISMethod(; preload_history=fill(seed, 3), history_length=3, kwargs...)
+end
+
+# Independently contract the interaction, then form the thermal fixed-point target.
+function thermal_target(problem, rho; filling_frac=nothing, μ=nothing, temperature)
+    delta = problem.reference_density === nothing ? rho :
+        rho-(rho isa FullTensor ? problem.reference_density :
+            fold_full_tensor(problem, problem.reference_density))
+    hartree, fock = reference_interactions(problem, delta)
+    hamiltonian = bare_hamiltonian(problem)+hartree-fock
+    energies, states = hamiltonian isa FullTensor ?
+        diagonalize_hamiltonian(problem, hamiltonian) :
+        diagonalize_folded_hamiltonian(problem, hamiltonian)
+    chemical_potential = filling_frac === nothing ? μ :
+        find_μ(energies, filling_frac*sum(length, energies); T=temperature)
+    occupations = [n_F.(e, chemical_potential, temperature) for e in energies]
+    return construct_density_matrix_tensor(problem, states, occupations)
+end
+
+density_is_physical(rho) = all(rho.tensors) do block
+    matrix = operator_matrix(block)
+    ishermitian(matrix) && all(n -> -1e-10 <= n <= 1+1e-10, eigvals(Hermitian(matrix)))
+end
+
+# QWZ checks complex eigenvectors and a known integer invariant.
+function chern_problem(; mass=-1.0, coupling=0.0, dims=(9, 9))
+    grid = construct_parallelogram_grid(
+        LatticeBZ((SVector(2pi, 0.0), SVector(0.0, 2pi))), dims)
+    orb = Index(2, "orb")
+    settings = ProblemSettings(iorbs=(orb=orb,), momentum_grid=grid, params=nothing)
+    hamiltonian = build_full_tensor(settings) do k, _
+        dz = mass+cos(k[1])+cos(k[2])
+        ITensor(ComplexF64[dz sin(k[1])-im*sin(k[2]); sin(k[1])+im*sin(k[2]) -dz], orb, orb')
     end
-end
-
-# Evaluate physical energy or grand potential with freshly recomputed interactions.
-function reference_energy(
-    problem::HFProblem, ρ::BHF.AbstractFullTensor;
-    temperature::Real = 0.0, μ::Union{Nothing, Real} = nothing
-)
-    delta = problem.reference_density === nothing ? ρ : ρ - problem.cache.prepared_reference
-    hartree, fock = reference_interactions(problem, delta)
-    value = trace_product(delta, bare_hamiltonian(problem)) + 0.5trace_product(delta, hartree - fock)
-    temperature > 0 && (value += temperature * HF._density_entropy(ρ))
-    μ === nothing || (value -= μ * HF._density_trace(ρ))
-    return value
-end
-
-# Remove off-diagonal matrix elements while retaining the density's representation.
-function diagonal_projection(ρ::BHF.AbstractFullTensor)
-    blocks = [begin
-        irows = U._operator_row_inds(block)
-        matrix = U._operator_matrix(block, irows)
-        row_dims = map(dim, irows)
-        diagonal = Matrix(Diagonal(real.(diag(matrix))))
-        ITensor(reshape(diagonal, row_dims..., row_dims...), irows..., prime.(irows)...)
-    end for block in ρ.tensors]
-    return typeof(ρ)(tensors = blocks)
-end
-
-# Exercise solver ownership guarantees with a projection that overwrites its input.
-function inplace_diagonal_projection(ρ::BHF.AbstractFullTensor)
-    ρ.tensors .= diagonal_projection(ρ).tensors
-    return ρ
-end
-
-struct TestParticleCount <: BHF.OrderParameter end
-
-# Measure particle number in sampled solver histories.
-(::TestParticleCount)(problem::HFProblem, ρ::BHF.AbstractFullTensor) = HF._density_trace(ρ)
-
-# Normalize a density difference using the same physical entries as the solvers.
-residual_rms(residual::BHF.AbstractFullTensor) =
-    norm(residual)/sqrt(sum(block -> prod(dim, inds(block)), residual.tensors))
-
-# Compute a thermal target from independent interaction contractions.
-function reference_target(
-    problem::HFProblem, ρ::BHF.AbstractFullTensor;
-    filling_frac::Union{Nothing, Real} = 0.5, μ::Union{Nothing, Real} = nothing,
-    temperature::Real = 0.12
-)
-    delta = problem.reference_density === nothing ? ρ : ρ - problem.cache.prepared_reference
-    hartree, fock = reference_interactions(problem, delta)
-    return HF._density_from_hamiltonian(
-        problem, bare_hamiltonian(problem) + hartree - fock;
-        filling_frac, μ0 = μ, temperature
-    )
-end
-
-# Build comparable solver settings, supplying density histories only where required.
-function test_method(
-    solver::Symbol, initial::AbstractVector{<:BHF.AbstractFullTensor}; kwargs...
-)
-    solver == :ODA && return ODAMethod(; ρ0 = last(initial), kwargs...)
-    solver == :SCF && return NaiveSCF(; ρ0 = last(initial), mix_frac = 0.6, kwargs...)
-    solver == :DIIS && return DIISMethod(; preload_history = initial, history_length = length(initial), kwargs...)
-    throw(ArgumentError("Unknown solver: $solver"))
-end
-
-# Dispatch shared contract checks to each solver's public iteration entry point.
-function run_solver(problem::HFProblem, method::HF.HFMethod; kwargs...)
-    method isa ODAMethod && return HF.run_ODA(problem, method; logging = false, kwargs...)
-    method isa NaiveSCF && return naive_SCF(problem, method; logging = false, kwargs...)
-    return HF.run_DIIS(problem, method; logging = false, kwargs...)
+    interaction = coupling == 0 ? NoInteraction() : construct_central_interaction(
+        (q, a, b) -> a.orb == b.orb ? 0.0 : coupling, settings; orbital_indices=(:orb,))
+    return HFProblem(; hamiltonian, interaction, settings,
+        hartree_treatment=FullHartree(), momentum_structure=UniformMomentum())
 end
