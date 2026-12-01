@@ -179,6 +179,11 @@ struct CentralInteraction <: AbstractInteraction
     values::Matrix{Float64}
 end
 
+"""
+Data for a vector-dependent, momentum-conserving interaction.
+
+Construct with [`construct_momentum_conserving_interaction`](@ref BandHartreeFock.Utils.construct_momentum_conserving_interaction).
+"""
 struct MomentumConservingInteraction{D} <: AbstractInteraction
     ft_potential::FunctionWrapper{Float64, Tuple{SVector{D, Float64}}}
     values::Matrix{Float64}

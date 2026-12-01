@@ -1,5 +1,21 @@
 # API
 
+Import solver methods and accessors with `using BandHartreeFock.HartreeFock`.
+For an existing `problem`, a minimal solve is:
+
+```julia
+solver_settings = SolverSettings(key=:hf, method=ODAMethod(
+    filling_frac=0.5, temperature=0.02, max_iter=500))
+result = get_interacting_result(problem, solver_settings)
+result.converged
+rho = result.ρ_final
+```
+
+`NaiveSCF` and `DIISMethod` are also available. Use exactly one of
+`filling_frac` or `μ`; `ρ0` is optional and defaults to the noninteracting
+thermal density. Order-parameter constructors and `OrderParameterList` live
+in `BandHartreeFock.OrderParameters`.
+
 Hermitian Hamiltonians use LAPACK's divide-and-conquer eigensolver to retain
 eigenvector orthogonality in large blocks with clustered energies. Thermal
 densities are reconstructed as `W*W'`, with `W = U*sqrt(occupations)`, using

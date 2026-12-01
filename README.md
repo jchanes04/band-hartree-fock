@@ -1,37 +1,103 @@
-# BandHartreeFock
+# BandHartreeFock.jl
 
-## Setup and Documentation
+BandHartreeFock is a Julia library for self-consistent Hartree–Fock calculations
+of lattice and continuum models in momentum space. It connects user-defined
+Hamiltonians and interactions to solvers, observables, and plots, with
+[ITensors.jl](https://docs.itensor.org/ITensors/stable/) indices representing
+spin, orbital, sublattice, and other internal degrees of freedom.
 
-To get started with the project, clone this Git repository to your local development environment. Open the project root directory and run `julia --project=.` to start the Julia CLI with the current project environment. Enter the package manager by pressing `]` and then run `instantiate`. This will install all necessary dependencies for the project. Press backspace to exit the package manager and verify that `using BandHartreeFock` succeeds with no errors.
+The library supports uniform states and translation-symmetry breaking specified
+by ordering vectors. It is a research project under development; the API may
+change as it evolves.
 
-Most of the information regarding how to use this library is contained in the documentation. The documentation is generated from the docstrings written in the package codebase, and the build step is run in its own isolated environment inside of `docs/`. From your terminal, use `cd docs` to change to the documentation directory. Then run `julia --project=.` to enter the documentation environment. Again, enter the package manager with `]` and use `instantiate` to install the necessary documentation dependencies. After instantiating, use `develop ..` to make the `BandHartreeFock` package in the parent folder available to the documentation environment. Finally, run the following command to build the documentation: `julia --project=. make.jl`.
+## Functionality
 
-Once the documentation is built, you can open the HTML files directly or use a live server to explore them. The latter is recommended. The easiest way to run a live server is through the Live Server VSCode extension. Once the extension is installed, create a `.vscode` folder in the project root. Create a `settings.json` file with the following content:
-```json
-{
-    "liveServer.settings.root": "/docs/build"
-}
+- **Model construction:** lattice Brillouin zones and continuum cutoff domains,
+  parallelogram and triangular momentum grids, and momentum- or orbital-dependent
+  density–density interactions.
+- **Hartree–Fock solvers:** self-consistent iteration, optimal damping (ODA), and
+  DIIS, with fixed filling or chemical potential and finite-temperature occupations.
+  Hartree terms can be retained, omitted, or treated with a neutralizing background.
+- **Ordered states:** uniform momentum structure or folded momentum sectors for
+  prescribed ordering vectors, with custom order parameters and convergence traces.
+- **Analysis and visualization:** noninteracting and HF bands, energies and free
+  energies, Berry curvature, and Chern numbers for 2D periodic uniform-momentum
+  parallelogram grids. Plotting helpers cover bands, occupations, and solver traces.
+
+Results are cached within each `HFProblem`, so subsequent analysis and plotting
+calls can reuse a solved state.
+
+## Getting started
+
+Clone the repository, then run these commands from its root:
+
+```sh
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
+julia --project=. examples/qwz/interacting.jl
 ```
 
-This will make the Live Server extension start from the correct folder. Finally, you can use the Command Palette or click the button in the bottom-right corner of your editor to start the live server and browse the documentation. 
+The second command solves an interaction-driven topological transition in a
+two-orbital Qi–Wu–Zhang model and prints its convergence, orbital polarization,
+band gap, and Chern number.
+
+To inspect the solution interactively, start `julia --project=.` from the
+repository root:
+
+```julia
+using BandHartreeFock.HartreeFock
+using BandHartreeFock.Analysis
+
+include("examples/qwz/interacting.jl")
+example = InteractingChernExample.main(; coupling=3.0)
+problem, solver_settings = example.problem, example.solver_settings
+
+result = get_interacting_result(problem, solver_settings) # Reuses the cached solve
+result.converged
+density = result.ρ_final
+energy = compute_energy(problem, result)
+free_energy = compute_free_energy(problem, result; temperature=example.temperature)
+chern, flux = compute_chern_number(problem, solver_settings, FixedBandSelection([1]))
+```
+
+The [example source](examples/qwz/interacting.jl) shows the model construction
+and solver settings. For a new model, define the momentum grid and internal
+indices in `ProblemSettings`, build the Hamiltonian and interaction, and combine
+them in an `HFProblem`. Choose the initial density and solver through
+`SolverSettings`, then use the `get_` accessors and analysis functions above.
+Use a distinct solver key for each cached calculation on the same problem.
 
 ## Examples
 
-The [examples](examples/README.md) cover 1D and 2D charge-density waves,
-Chern-insulator transitions driven by mass or interactions, and continuum spin
-polarization. Each separates library usage from optional plots and validation,
-with saved numerical results.
-Run all examples with `julia --project=. examples/run_examples.jl`.
+| Model | Illustrates |
+| :-- | :-- |
+| [1D chain](examples/chain_cdw/interacting.jl) | Period-two charge-density wave, momentum folding, and energy comparison |
+| [Square lattice](examples/square_cdw/interacting.jl) | Checkerboard charge order with a vector-dependent interaction |
+| [Qi–Wu–Zhang insulator](examples/qwz/README.md) | Mass-driven and interaction-driven topological transitions, Chern numbers, and Berry curvature |
+| [Continuum Stoner gas](examples/continuum_stoner/README.md) | Fixed physical density, continuum integration weights, and spin polarization |
 
-## TODO
-- [ ] Implement order parameter helpers
-- [ ] Implement better plots
-    - [ ] 3D Bandplot
-    - [ ] Phase diagram
-    - [ ] Isolate specific bands
-    - [ ] Coloring based on phase
-- [ ] Documentation/interface files
-- [ ] Logging/diagnostics
-- [ ] Set up as proper package (no need for top-level include)
-- [ ] ODA/DIIS/annealing/other algorithm improvements
-- [ ] General cleanup/style
+Each example separates library usage from optional plotting and reference
+calculations. The [examples guide](examples/README.md) includes saved figures,
+numerical results, and physics checks. Regenerate them with:
+
+```sh
+julia --project=. examples/run_examples.jl
+```
+
+## Documentation and tests
+
+API documentation lives in [docs/src](docs/src), including
+[interactions](docs/src/interactions.md) and [analysis](docs/src/analysis.md).
+To build the HTML documentation locally:
+
+```sh
+julia --project=docs -e 'using Pkg; Pkg.develop(path="."); Pkg.instantiate()'
+julia --project=docs docs/make.jl
+```
+
+Open `docs/build/index.html` after the build. Run the test suite with:
+
+```sh
+julia --project=. -e 'using Pkg; Pkg.test()'
+```
+
+Released under the [MIT license](LICENSE).

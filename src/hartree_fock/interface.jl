@@ -1,7 +1,8 @@
 """
     naive_SCF(problem::HFProblem, method::NaiveSCF)
 
-Use a naive self-consistent Fock iteration to find the minimum energy state.
+Run self-consistent Hartree-Fock iteration with linear density mixing.
+Convergence establishes a self-consistent state, not a global energy minimum.
 
 Settings for the SCF solver method are passed in through the `method` struct.
 This function is called internally by [`get_interacting_state`](@ref) and [`get_interacting_bands`](@ref)
@@ -13,7 +14,8 @@ function naive_SCF end
 """
     run_ODA(problem::HFProblem, method::ODAMethod)
 
-Use ODA iteration to find the minimum energy state.
+Run Hartree-Fock iteration with optimal damping. Convergence establishes a
+self-consistent state, not a global energy minimum.
 
 Settings for the ODA solver method are passed in through the `method` struct.
 This function is called internally by [`get_interacting_state`](@ref) and [`get_interacting_bands`](@ref)
@@ -25,7 +27,8 @@ function run_ODA end
 """
     run_DIIS(problem::HFProblem, method::DIISMethod)
 
-Use DIIS iteration to find the minimum energy state.
+Run Hartree-Fock iteration with DIIS acceleration. Convergence establishes a
+self-consistent state, not a global energy minimum.
 
 Settings for the DIIS solver method are passed in through the `method` struct.
 This function is called internally by [`get_interacting_state`](@ref) and [`get_interacting_bands`](@ref)
@@ -56,6 +59,8 @@ The solver settings passed in should include a unique key which is used to assoc
 
 Returns a tuple with first entry `energies::Vector{Vector{Float64}}` containing the energy spectrum and second entry `eigenstates::Vector{ITensor}` containing the eigenstates of the tensors. The energy values are accessed by `energies[k_idx][band]`. The eigenstates are indexed by `(iorbs..., iband)` where `iband` values are ordered by increasing energy.
 
-For folded problems, the momentum indices are in the reduced BZ, and the eigenstates have an extra index `ifold` which encodes the folding sector (note that mappings from `ifold_val`` => folding sector depend on the `kr_idx` value).
+For folded problems, blocks are in the reduced BZ and eigenstates have an extra
+local index `ifold` encoding the folding sector. The mapping from `ifold` values
+to sectors depends on the reduced-zone block.
 """
 function get_interacting_bands end

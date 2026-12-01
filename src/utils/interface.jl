@@ -79,20 +79,31 @@ function construct_momentum_conserving_interaction end
 
 Construct an instance of [`ParallelogramGrid`](@ref) with the given settings.
 
-If `domain` is a `LatticeBZ`, then the default behavior is to use a parallelogram grid with axes parallel to the reciprocal lattice vectors that spans the entire FBZ. `grid_basis` specifies the reciprocal lattice vectors used as a basis for the generated grid. `k_rads` specifies the distances along each of the grid axes that the axis spans in ``k`` space. If both `grid_basis` and `k_rads` are specified, then the directions of `grid_basis` are used and the magnitudes are normalized to satisfy `k_rads`.
+For `LatticeBZ`, the default grid spans the full BZ along the reciprocal lattice
+vectors. An explicit `grid_basis` specifies the momentum step between adjacent
+points in each direction, and is required for `ContinuumDomain`. `k_rads` sets
+the half-width along each axis. When supplied, it rescales the basis directions
+so the endpoints span `[-k_rads[a], k_rads[a]]` along axis `a`.
 
-In the default `LatticeBZ` behavior, only one of two opposite "edges" of the grid are populated with points, since the FBZ forms a torus topologically and two opposite edges are really the same set of points. In all other cases, this condition is not assumed to be satisfied and all edges are populated with gridpoints.
+`LatticeBZ` grids wrap their edges when `k_rads` is omitted. Continuum grids
+and grids with explicit `k_rads` have open edges. For a periodic full-BZ grid,
+use the default lattice basis or steps whose point counts span the reciprocal
+primitive cell.
 """
 function construct_parallelogram_grid end
 
 """
-    construct_triangular_grid(domain::MD, num_layers::Int, k_spacing::Float64)
+    construct_triangular_grid(domain::MD, num_layers::Int, k_spacing::Float64; offset_angle=0.0)
 
 Construct an instance of [`TriangularGrid`](@ref) with the given settings.
 
-The shape of the grid naturally forms "layers", each of which is shaped like a hexagon. Currently, the only possible alignment is to have one pair of the sides of these hexagons parallel to the ``k_x`` axis (with ``k_x`` as the first entry of ``k``). The momentum domain is not currently used in the grid computation.
+The points form hexagonal layers separated by nearest-neighbor spacing
+`k_spacing`. `offset_angle` rotates the grid in radians; at zero, one pair of
+hexagon sides is parallel to the ``k_x`` axis. The domain is retained for
+momentum wrapping and integration weights; it does not set the grid extent.
 
-Note that despite representing 2-dimensional ``k`` points, the triangular grid only stores one momentum index internally. This is due to lack of ITensors support for ragged tensors and resulting speedups in computation time.
+Despite representing 2D momenta, the triangular grid uses a single index tuple
+`(i,)` to enumerate its points. Operators are stored as a list of ITensor blocks.
 """
 function construct_triangular_grid end
 
@@ -188,33 +199,29 @@ identity. The input is not mutated.
 function create_C6_projection end
 
 """
-    dag_full_tensor(settings::ProblemSettings, T::ITensor)
+    dag_full_tensor(settings::ProblemSettings, T::FullTensor)
 
-Computes the Hermitian conjugate of a tensor with full indices.
-
-The `settings` parameter is used to identify which indices of the tensor are momentum indices and which are orbital indices. Since full tensors are assumed to be block-diagonal in momentum, the momentum indices are left unchanged, primed/unprimed orbital indices are swapped, and a complex conjugate is applied.
-
-Returns another `ITensor` with full indices.
+Compute the Hermitian conjugate of each operator block, swapping its
+unprimed/primed orbital index pairs and applying complex conjugation. Returns
+a `FullTensor` with the same momentum-block order.
 """
 function dag_full_tensor end
 
 """
-    multiply_full_tensors(settings::ProblemSettings, T1::ITensor, T2::ITensor)
+    multiply_full_tensors(settings::ProblemSettings, T1::FullTensor, T2::FullTensor)
 
-Computes the matrix product ``T_1 T_2`` of two tensors with full indices.
-
-The `settings` parameter is used to identify which indices of the tensor are momentum indices and which are orbital indices. Since full tensors are assumed to be block-diagonal in momentum, corresponding momentum blocks in the two tensors are multiplied together as matrices. The unprimed orbital indices of the tensors are treated as row indices and the primed indices are treated as column indices. 
-
-Returns another `ITensor` with full indices.
+Compute the matrix product of corresponding operator blocks. Unprimed indices
+are rows and primed indices are columns. Both inputs must have compatible
+blocks and the same momentum-block order. Returns a `FullTensor`.
 """
 function multiply_full_tensors end
 
 """
-    trace_full_tensor(settings::ProblemSettings, T::ITensor)
+    trace_full_tensor(settings::ProblemSettings, T::FullTensor)
 
-Computes the trace of a tensor with full indices.
-
-The `settings` parameter is used to identify which indices of the tensor are momentum indices and which are orbital indices. Since full tensors are assumed to be block-diagonal in momentum, the trace is summed across all momentum indices, and only elements with identical primed and unprimed orbital index values are summed.
+Sum the orbital traces of all momentum blocks.
+This is an unweighted sum; multiply by `get_momentum_weight(settings.momentum_grid)`
+to obtain a physically normalized density or expectation value.
 """
 function trace_full_tensor end
 
@@ -244,9 +251,10 @@ function get_noninteracting_bands end
     get_noninteracting_state(problem::HFProblem; filling_frac=nothing, μ0=nothing,
         temperature=nothing, folded=nothing)
 
-Fetches the noninteracting ground state `ρ` corresponding to a given filling or chemical potential.
+Fetches the noninteracting thermal density `ρ` corresponding to a given filling or chemical potential.
 
-Exactly one of `filling_frac`, `μ0` should be specified. The temperature parameter is used to partially occupy eigenstates which are very close to the chemical potential, which is especially recommended for stability in metallic systems.
+Exactly one of `filling_frac`, `μ0` should be specified. `temperature` sets the
+Fermi–Dirac occupations and defaults to `0.001` in energy units (`k_B=1`).
 
 The default representation follows the problem's momentum structure, as in
 [`get_noninteracting_bands`](@ref). `folded=false` returns an original-grid
