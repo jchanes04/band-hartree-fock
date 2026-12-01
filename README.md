@@ -15,6 +15,14 @@ Once the documentation is built, you can open the HTML files directly or use a l
 
 This will make the Live Server extension start from the correct folder. Finally, you can use the Command Palette or click the button in the bottom-right corner of your editor to start the live server and browse the documentation. 
 
+## Examples
+
+The [examples](examples/README.md) cover 1D and 2D charge-density waves,
+Chern-insulator transitions driven by mass or interactions, and continuum spin
+polarization. Each separates library usage from optional plots and validation,
+with saved numerical results.
+Run all examples with `julia --project=. examples/run_examples.jl`.
+
 ## TODO
 - [ ] Implement order parameter helpers
 - [ ] Implement better plots

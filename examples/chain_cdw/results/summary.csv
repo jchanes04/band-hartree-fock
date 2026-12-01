@@ -1,0 +1,11 @@
+quantity,uniform_hf,cdw_hf,independent_cdw_hf
+Filling,0.5,0.5,0.5
+CDW amplitude,0,0.351887758,0.3518877597
+Density n_A,0.5,0.851887758,0.8518877597
+Density n_B,0.5,0.148112242,0.1481122403
+Bond expectation chi,0.3182478017,0.2418167052,0.2418167042
+Energy per site,-0.1903405934,-0.2805343498,-0.2805343498
+Free energy per site,-0.1905543783,-0.2805343498,-0.2805343498
+Sampled band gap,0,4.222653096,4.222653116
+Final residual,2.952073146e-15,7.290204141e-10,
+Iterations,3,39,
