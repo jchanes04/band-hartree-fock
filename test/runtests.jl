@@ -11,6 +11,7 @@ include("helpers.jl")
 @testset "BandHartreeFock" begin
     include("models.jl")
     include("interactions.jl")
+    include("hf_formulas.jl")
     include("solvers.jl")
     include("analysis.jl")
     include("observables_io.jl")
